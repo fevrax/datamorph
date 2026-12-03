@@ -48,9 +48,11 @@ interface AIPromptOverlayProps {
 const AIPromptOverlay: React.FC<AIPromptOverlayProps> = ({
   isOpen,
   prompt,
-  placeholderText = t("输入您的问题..."),
+  placeholderText = t(
+    "描述你想如何处理当前 JSON，例如：修复语法错误、生成 Go/TS 类型、校验字段或转换格式…",
+  ),
   tipText = t(
-    "提示: 您可以让AI为您处理关于数据修复，数据优化，模拟数据生成等问题",
+    "提示：可直接点击下方快捷指令，或写明任务目标与输出格式（如仅返回代码、分点说明、保留原字段），以获得更精准的结果。",
   ),
   tipIcon = "mdi:lightbulb-outline",
   quickPrompts = [], // 默认为空数组

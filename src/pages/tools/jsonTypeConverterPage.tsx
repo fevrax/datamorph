@@ -54,7 +54,8 @@ const quickPrompts: QuickPrompt[] = [
       return t("转换为TS接口");
     },
     icon: "simple-icons:typescript",
-    prompt: "请将这个JSON转换为TypeScript接口定义，添加适当的注释",
+    prompt:
+      "任务目标：将输入的 JSON 转换为规范的 TypeScript 接口定义。要求：使用 PascalCase 命名并全部通过 export interface 导出，精准映射基础类型、数组、嵌套接口与可空类型（避免滥用 any），保留原始字段名与顺序，为接口和字段添加简洁中文 JSDoc 注释，不编造不存在的字段。",
     color: "primary",
   },
   {
@@ -63,7 +64,8 @@ const quickPrompts: QuickPrompt[] = [
       return t("转换为Go结构体");
     },
     icon: "simple-icons:go",
-    prompt: "请将这个JSON转换为Go语言结构体，包含json和form标签，添加中文注释",
+    prompt:
+      "任务目标：将输入的 JSON 转换为可直接使用的 Go 结构体定义。要求：结构体与字段使用 PascalCase 且全部可导出，遵循 Go 缩写规范（ID/URL 等），为每个字段添加与原字段一致的 json 和 form 标签（可空字段用指针与 omitempty），精准映射类型并添加中文注释，不遗漏也不编造字段。",
     color: "secondary",
   },
   {
@@ -72,7 +74,8 @@ const quickPrompts: QuickPrompt[] = [
       return t("转换为Java类");
     },
     icon: "logos:java",
-    prompt: "请将这个JSON转换为Java POJO类，添加Jackson注解和Lombok支持",
+    prompt:
+      "任务目标：将输入的 JSON 转换为 Java POJO 类定义。要求：类使用 PascalCase、字段使用 camelCase，添加 Lombok（@Data）和 Jackson（@JsonProperty 保留原字段名）注解，精准映射数值/集合/嵌套类类型并添加中文注释，不编造不存在的字段。",
     color: "success",
   },
   {
@@ -81,7 +84,8 @@ const quickPrompts: QuickPrompt[] = [
       return t("转换为Python类");
     },
     icon: "simple-icons:python",
-    prompt: "请将这个JSON转换为Python的Pydantic模型，添加字段验证和中文描述",
+    prompt:
+      "任务目标：将输入的 JSON 转换为 Python Pydantic v2 模型定义。要求：类名使用 PascalCase，字段使用类型注解与 Field(alias=..., description=...) 保留原始字段映射和中文描述，精准区分可选与必填类型，不编造不存在的字段。",
     color: "warning",
   },
   {
@@ -90,7 +94,8 @@ const quickPrompts: QuickPrompt[] = [
       return t("转换为C#类");
     },
     icon: "simple-icons:csharp",
-    prompt: "请将这个JSON转换为C#类，使用属性和Newtonsoft.Json注解",
+    prompt:
+      '任务目标：将输入的 JSON 转换为 C# 模型类定义。要求：类与公开属性使用 PascalCase 并添加 [JsonProperty("原始字段名")]（Newtonsoft.Json）特性，精准映射值类型、可空类型与集合类型，补充 XML 中文注释，不编造不存在的字段。',
     color: "primary",
   },
   {
@@ -99,7 +104,8 @@ const quickPrompts: QuickPrompt[] = [
       return t("转换为Rust结构体");
     },
     icon: "simple-icons:rust",
-    prompt: "请将这个JSON转换为Rust结构体，添加serde注解和类型注释",
+    prompt:
+      '任务目标：将输入的 JSON 转换为 Rust 结构体定义。要求：派生 Serialize、Deserialize、Debug，结构体名用 PascalCase、字段用 snake_case 并使用 #[serde(rename = "...")] 对应原字段名，可空字段使用 Option<T>，添加中文文档注释，不编造多余字段。',
     color: "danger",
   },
   {
@@ -108,7 +114,8 @@ const quickPrompts: QuickPrompt[] = [
       return t("转换为Swift结构");
     },
     icon: "simple-icons:swift",
-    prompt: "请将这个JSON转换为Swift结构体，实现Codable协议",
+    prompt:
+      "任务目标：将输入的 JSON 转换为遵循 Codable 协议的 Swift 结构体。要求：结构体用 PascalCase、属性用 camelCase，并通过 CodingKeys 精确映射原始 JSON 字段名，合理标注可选类型（?），添加简洁中文注释，不编造不存在的字段。",
     color: "success",
   },
   {
@@ -117,7 +124,8 @@ const quickPrompts: QuickPrompt[] = [
       return t("转换为Kotlin类");
     },
     icon: "simple-icons:kotlin",
-    prompt: "请将这个JSON转换为Kotlin数据类，添加序列化注解",
+    prompt:
+      '任务目标：将输入的 JSON 转换为 Kotlin data class 定义。要求：添加 @Serializable 与 @SerialName("原始字段名") 序列化注解，类名用 PascalCase、属性用 camelCase，精准区分非空与可空类型（?），添加中文注释，不编造不存在的字段。',
     color: "secondary",
   },
   {
@@ -127,7 +135,7 @@ const quickPrompts: QuickPrompt[] = [
     },
     icon: "simple-icons:dart",
     prompt:
-      "请将这个JSON转换为Dart类，使用json_serializable进行序列化，添加适当的类型注解",
+      "任务目标：将输入的 JSON 转换为支持 json_serializable 的 Dart 模型类。要求：使用 @JsonSerializable() 与 @JsonKey(name: '原始字段名') 精确映射字段，开启空安全类型注解并生成 fromJson/toJson 声明，添加简洁中文注释，不编造多余字段。",
     color: "warning",
   },
   {
@@ -136,7 +144,8 @@ const quickPrompts: QuickPrompt[] = [
       return t("生成GraphQL Schema");
     },
     icon: "simple-icons:graphql",
-    prompt: "根据这个JSON生成一个完整的GraphQL Schema定义",
+    prompt:
+      "任务目标：根据输入的 JSON 生成完整的 GraphQL Schema（SDL）定义。要求：类型名使用 PascalCase，保留原始字段名与嵌套对象拆分，准确标注标量类型、列表与非空（!），为类型和字段添加中文说明注释，不编造不存在的字段。",
     color: "default",
   },
   {
@@ -145,7 +154,8 @@ const quickPrompts: QuickPrompt[] = [
       return t("生成数据库模型");
     },
     icon: "solar:database-outline",
-    prompt: "根据这个JSON生成MySQL表结构定义和ORM模型",
+    prompt:
+      "任务目标：根据输入的 JSON 生成规范的 MySQL 建表 DDL（CREATE TABLE）定义。要求：合理映射字段类型、长度、是否可空与 COMMENT 中文注释，嵌套对象或数组使用 JSON 字段或关联表说明，严格对应原始 JSON 字段，不随意编造无关列。",
     color: "warning",
   },
 ];
@@ -265,7 +275,18 @@ export default function JsonTypeConverterPage() {
 
     try {
       // 构建提示词
-      const promptText = `${prompt}\n以下是 JSON 内容：\n\`\`\`json\n${inputValue}\n\`\`\`\n请仅返回转换后的代码并使用\`\`\`语言标记\`\`\`包裹，不要包含任何解释或其他内容。`;
+      const promptText = [
+        "你是专业的多语言数据建模与类型生成助手，请严格根据用户需求和下方 JSON 数据生成可直接使用的类型定义代码。",
+        `用户需求：${prompt}`,
+        "输入 JSON 内容：",
+        "```json",
+        inputValue,
+        "```",
+        "输出格式与约束：",
+        "1. 仅返回单个带准确语言标记的 Markdown 代码块（例如 ```typescript、```go、```java 等），必须以 ```语言标记 开头并以 ``` 结尾，不要包含任何解释、开场白或其他内容。",
+        "2. 严格忠实于输入 JSON 的字段名、字段顺序、嵌套层级与数据类型，严禁编造、遗漏或擅自删改原始字段，并确保序列化标签/字段名与原始 JSON 精确对应。",
+        "3. 遵循目标语言的命名规范、导出方式与类型映射最佳实践（合理处理数组、嵌套结构与可空值，避免滥用 any），并补充简洁清晰的注释。",
+      ].join("\n");
 
       if (promptText.length > openAIService.maxTokens) {
         toast.error(t("内容超出限制，请缩短内容或使用其他方式描述需求。"));

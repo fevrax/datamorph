@@ -46,7 +46,8 @@ const quickPrompts: QuickPrompt[] = [
       return t("JSON转CSV");
     },
     icon: "material-symbols:csv-outline",
-    prompt: "请将这个JSON数据转换为CSV格式，保持结构和数据不变",
+    prompt:
+      "任务目标：将输入的 JSON 数据转换为标准 RFC 4180 CSV 格式。要求：首行为表头，嵌套对象使用点号（.）展平字段名，包含逗号、双引号或换行的单元格使用双引号包裹并正确转义；严格保留全部原始记录、字段值与顺序，不遗漏、不新增、不修改任何数据，仅返回 ```csv 代码块。",
     color: "primary",
   },
 ];
@@ -242,7 +243,20 @@ export default function DataFormatConverterPage() {
 
     try {
       // 构建提示词
-      const promptText = `${prompt}\n以下是${DATA_FORMATS.find((f) => f.value === inputFormat)?.label || inputFormat}内容：\n\`\`\`${inputFormat}\n${inputValue}\n\`\`\`\n请仅返回转换后的代码并使用\`\`\`语言标记\`\`\`包裹，不要包含任何解释或其他内容。`;
+      const inputFormatLabel =
+        DATA_FORMATS.find((f) => f.value === inputFormat)?.label || inputFormat;
+      const promptText = [
+        "你是专业的数据格式转换助手，请严格根据用户需求将下方原始数据精准转换为目标格式。",
+        `用户需求：${prompt}`,
+        `原始数据（${inputFormatLabel}）：`,
+        `\`\`\`${inputFormat}`,
+        inputValue,
+        "```",
+        "输出格式与约束：",
+        "1. 仅返回单个带准确语言标记的 Markdown 代码块（例如 ```yaml、```xml、```toml、```csv、```json 等），必须以 ```语言标记 开头并以 ``` 结尾，不要包含任何解释、开场白或其他内容。",
+        "2. 严格保持数据保真：完整保留所有原始字段名、字段顺序、嵌套层级、数组顺序、数值精度与数据类型，严禁编造、遗漏、截断或篡改任何原始数据。",
+        "3. 确保输出结果语法完全合法、格式整洁，并正确处理特殊字符与转义。",
+      ].join("\n");
 
       if (promptText.length > openAIService.maxTokens) {
         toast.error(t("内容超出限制，请缩短内容或使用其他方式描述需求。"));
