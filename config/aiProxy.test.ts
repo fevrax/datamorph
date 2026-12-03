@@ -73,6 +73,11 @@ test("development proxy only forwards approved API operations and injects the se
         assert.equal(response.body, "forwarded");
       }
       assert.equal(
+        await check("/api/ai/v1/responses", "POST"),
+        configured ? 200 : 503,
+      );
+      assert.equal(await check("/api/ai/v1/responses", "GET"), 405);
+      assert.equal(
         await check("/api/ai/v1/chat/completions", "POST"),
         configured ? 200 : 503,
       );
@@ -97,6 +102,7 @@ test("development proxy only forwards approved API operations and injects the se
           new RegExp(pattern).test("/api/ai/v1/models"),
           !expectedIds.length,
         );
+        assert.match("/api/ai/v1/responses", new RegExp(pattern));
         assert.match("/api/ai/v1/chat/completions", new RegExp(pattern));
         assert.equal(proxy.target, "https://example.com/v1");
         assert.equal(proxy.rewrite("/api/ai/v1/models"), "/models");

@@ -2,11 +2,14 @@ import { t } from "@/i18n";
 import { messageError } from "@/i18n/diagnostics";
 import OpenAI from "openai";
 import { ChatCompletionMessageParam } from "openai/resources";
+import type { EasyInputMessage } from "openai/resources/responses/responses";
 
 import {
   AIRequestLifecycle,
   collectOpenAIStream,
+  collectResponsesStream,
   collectUtoolsStream,
+  extractResponseOutputText,
   normalizeAIError,
   runAICompletion,
   type AICompletionCallbacks,
@@ -23,6 +26,62 @@ import toast from "@/utils/toast.tsx";
 
 // 检查 utools 是否可用
 const isUtoolsAvailable = typeof window !== "undefined" && "utools" in window;
+
+function extractChatMessageText(
+  content: ChatCompletionMessageParam["content"],
+): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+
+  return content
+    .map((part) => {
+      if (typeof part === "string") return part;
+      if ("text" in part && typeof part.text === "string") return part.text;
+
+      return "";
+    })
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function mapMessagesToResponsesParams(
+  messages: ChatCompletionMessageParam[],
+): {
+  instructions?: string;
+  input: EasyInputMessage[];
+} {
+  const instructionParts: string[] = [];
+  const input: EasyInputMessage[] = [];
+
+  for (const message of messages) {
+    if (message.role === "system" || message.role === "developer") {
+      const text = extractChatMessageText(message.content);
+
+      if (text) instructionParts.push(text);
+      continue;
+    }
+
+    if (message.role === "user" || message.role === "assistant") {
+      input.push({
+        role: message.role,
+        content: extractChatMessageText(message.content),
+      });
+    }
+  }
+
+  return {
+    ...(instructionParts.length > 0
+      ? { instructions: instructionParts.join("\n\n") }
+      : {}),
+    input,
+  };
+}
+
+function getFallbackStatus(error: unknown): number | null {
+  const status = (error as { status?: unknown } | null)?.status;
+
+  return status === 404 || status === 405 ? status : null;
+}
 
 /**
  * OpenAI 服务
@@ -257,18 +316,46 @@ export class OpenAIService {
           );
         }
         guarded.onProcessing?.("正在连接 OpenAI...");
+        const temperature = this.getCurrentTemperature();
+        const { instructions, input } = mapMessagesToResponsesParams(messages);
 
-        return collectOpenAIStream(request, guarded, () =>
-          this.openai!.chat.completions.create(
-            {
-              model,
-              messages,
-              temperature: this.getCurrentTemperature(),
-              stream: true,
-            },
-            { signal: request.signal, maxRetries: 0 },
-          ),
-        );
+        try {
+          return await collectResponsesStream(request, guarded, () =>
+            this.openai!.responses.create(
+              {
+                model,
+                input,
+                ...(instructions !== undefined ? { instructions } : {}),
+                temperature,
+                stream: true,
+              },
+              { signal: request.signal, maxRetries: 0 },
+            ),
+          );
+        } catch (error) {
+          const fallbackStatus = !request.signal.aborted
+            ? getFallbackStatus(error)
+            : null;
+
+          if (fallbackStatus === null) throw error;
+
+          console.warn(
+            `[OpenAIService] /v1/responses returned HTTP ${fallbackStatus} on route "${routeType}", falling back to /v1/chat/completions.`,
+          );
+          request.check();
+
+          return collectOpenAIStream(request, guarded, () =>
+            this.openai!.chat.completions.create(
+              {
+                model,
+                messages,
+                temperature,
+                stream: true,
+              },
+              { signal: request.signal, maxRetries: 0 },
+            ),
+          );
+        }
       },
       {
         ...callbacks,
@@ -524,19 +611,63 @@ export class OpenAIService {
         throw messageError("OpenAI客户端未初始化");
       }
 
-      const response = await request.wait(
-        this.openai.chat.completions.create(
-          {
-            model: modelToUse,
-            messages: options.messages,
-            temperature: temperature,
-            ...(options.max_tokens !== undefined
-              ? { max_tokens: options.max_tokens }
-              : {}),
-          },
-          { signal: request.signal, maxRetries: 0 },
-        ),
+      const { instructions, input } = mapMessagesToResponsesParams(
+        options.messages,
       );
+      let response: unknown;
+
+      try {
+        const rawResponse = await request.wait(
+          this.openai.responses.create(
+            {
+              model: modelToUse,
+              input,
+              ...(instructions !== undefined ? { instructions } : {}),
+              temperature: temperature,
+              ...(options.max_tokens !== undefined
+                ? { max_output_tokens: options.max_tokens }
+                : {}),
+            },
+            { signal: request.signal, maxRetries: 0 },
+          ),
+        );
+        const content = extractResponseOutputText(rawResponse) ?? "";
+
+        response = {
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content,
+              },
+            },
+          ],
+        };
+      } catch (error) {
+        const fallbackStatus = !request.signal.aborted
+          ? getFallbackStatus(error)
+          : null;
+
+        if (fallbackStatus === null) throw error;
+
+        console.warn(
+          `[OpenAIService] /v1/responses returned HTTP ${fallbackStatus} on route "${this.routeType}", falling back to /v1/chat/completions.`,
+        );
+        request.check();
+        response = await request.wait(
+          this.openai.chat.completions.create(
+            {
+              model: modelToUse,
+              messages: options.messages,
+              temperature: temperature,
+              ...(options.max_tokens !== undefined
+                ? { max_tokens: options.max_tokens }
+                : {}),
+            },
+            { signal: request.signal, maxRetries: 0 },
+          ),
+        );
+      }
       request.check();
       completed = true;
 
