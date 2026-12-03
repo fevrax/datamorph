@@ -19,6 +19,7 @@ dist-ssr
 docs/*
 !docs/redesign/
 !docs/jsonpath.md
+!docs/desktop-app-prd.md
 
 # Editor directories and files
 .vscode/*
