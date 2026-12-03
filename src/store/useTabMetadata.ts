@@ -34,6 +34,7 @@ export function useTabMetadata() {
           tab.key,
           getTabDisplayTitle(tab),
           tab.kind,
+          Boolean(tab.autoNamed),
           tab.extraData?.url || "",
         ]),
       ),
@@ -42,13 +43,14 @@ export function useTabMetadata() {
   return useMemo(
     () =>
       values.map((value) => {
-        const [key, title, kind, url] = JSON.parse(value) as [
+        const [key, title, kind, autoNamed, url] = JSON.parse(value) as [
           string,
           string,
           TabItem["kind"],
+          boolean,
           string,
         ];
-        return { key, title, kind, extraData: { url } };
+        return { key, title, kind, autoNamed, extraData: { url } };
       }),
     [values],
   );

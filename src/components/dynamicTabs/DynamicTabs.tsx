@@ -39,7 +39,11 @@ import { validateAndDecodeBase64 } from "@/utils/base64";
 import { JsonSample } from "@/utils/jsonSample";
 import toast from "@/utils/toast";
 import { DATA_FILE_ACCEPT } from "@/utils/dataFormats";
-import { useNamingTabKeys } from "@/services/tabAutoNaming";
+import {
+  reconcileAutoNamedTabs,
+  useNamingTabKeys,
+} from "@/services/tabAutoNaming";
+import "./dynamic-tabs.css";
 import {
   WorkspaceNavigationTrigger,
   WorkspaceSearchTrigger,
@@ -54,6 +58,8 @@ export interface DynamicTabsProps {
   onClose?: (keys: string[]) => void;
   onUrlRefresh?: (key: string) => void;
 }
+const AI_TITLE_REVEAL_MS = 600;
+
 export async function importFiles(files: File[]) {
   for (const file of files) {
     try {
@@ -85,6 +91,13 @@ function DynamicTabs({
   const [input, setInput] = useState("");
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
+  const [revealedTabs, setRevealedTabs] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const namingStartTitlesRef = useRef(new Map<string, string>());
+  const revealTimersRef = useRef(
+    new Map<string, ReturnType<typeof setTimeout>>(),
+  );
   const request = useRef<AbortController | null>(null);
   const store = useTabStore.getState();
   useImperativeHandle(
@@ -133,6 +146,64 @@ function DynamicTabs({
     };
   }, [newTabShortcut, closeTabShortcut]);
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    const timers = revealTimersRef.current;
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
+  useEffect(() => {
+    const activeKeys = new Set(tabs.map((tab) => tab.key));
+    const timers = revealTimersRef.current;
+    const removedKeys: string[] = [];
+
+    for (const [key, timer] of timers.entries()) {
+      if (!activeKeys.has(key) || namingTabs.has(key)) {
+        clearTimeout(timer);
+        timers.delete(key);
+        removedKeys.push(key);
+      }
+    }
+
+    const newlyNamed = reconcileAutoNamedTabs(
+      tabs,
+      namingTabs,
+      namingStartTitlesRef.current,
+    );
+
+    if (removedKeys.length === 0 && newlyNamed.length === 0) return;
+
+    setRevealedTabs((prev) => {
+      const next = new Set(prev);
+      let changed = false;
+      for (const key of removedKeys) {
+        if (next.delete(key)) changed = true;
+      }
+      for (const key of newlyNamed) {
+        if (!next.has(key)) {
+          next.add(key);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+
+    for (const key of newlyNamed) {
+      const existing = timers.get(key);
+      if (existing !== undefined) clearTimeout(existing);
+      const timer = setTimeout(() => {
+        timers.delete(key);
+        setRevealedTabs((prev) => {
+          if (!prev.has(key)) return prev;
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+      }, AI_TITLE_REVEAL_MS);
+      timers.set(key, timer);
+    }
+  }, [tabs, namingTabs]);
   const closeDialog = () => {
     request.current?.abort();
     composingRef.current = false;
@@ -234,117 +305,155 @@ function DynamicTabs({
         aria-label={t("工作区标签")}
         className="flex min-w-0 flex-1 self-stretch overflow-x-auto"
       >
-        {tabs.map((tab) => (
-          <ContextMenu.Root key={tab.key}>
-            <ContextMenu.Trigger asChild>
-              <div
-                className={`group relative flex min-w-28 max-w-52 shrink-0 items-center gap-2 border-r px-3 text-xs ${active === tab.key ? "border-t-2 border-t-primary bg-background text-foreground" : "border-t-2 border-t-transparent text-muted-foreground hover:bg-secondary"}`}
-              >
-                <button
-                  role="tab"
-                  aria-selected={active === tab.key}
-                  onClick={() => store.setActiveTab(tab.key)}
-                  onDoubleClick={() => open("rename", tab.key)}
-                  className="flex min-w-0 flex-1 items-center gap-2 py-2.5"
+        {tabs.map((tab) => {
+          const isActive = active === tab.key;
+          const isNaming = tab.kind === "document" && namingTabs.has(tab.key);
+          const isJustNamed = !isNaming && revealedTabs.has(tab.key);
+          return (
+            <ContextMenu.Root key={tab.key}>
+              <ContextMenu.Trigger asChild>
+                <div
+                  data-active={isActive ? "true" : "false"}
+                  data-ai-naming={isNaming ? "true" : undefined}
+                  data-ai-named-reveal={isJustNamed ? "true" : undefined}
+                  title={isNaming ? t("AI 正在生成标签名称...") : undefined}
+                  className={`workspace-tab group flex min-w-28 max-w-52 shrink-0 items-center gap-2 border-r px-3 text-xs ${isActive ? "bg-background text-foreground" : "text-muted-foreground hover:bg-secondary"}`}
                 >
-                  {tab.kind === "document" ? (
-                    namingTabs.has(tab.key) ? (
-                      <Sparkles
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0 animate-pulse text-primary"
-                      />
-                    ) : (
-                      <Braces
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0 text-primary"
-                      />
-                    )
-                  ) : (
-                    <Blocks aria-hidden="true" className="size-3.5 shrink-0" />
-                  )}
-                  <span className="truncate">{tab.title}</span>
-                </button>
-                {Boolean(tab.extraData?.url) && (
                   <button
-                    aria-label={t("刷新 {0}", { 0: tab.title })}
-                    onClick={() => open("refresh", tab.key)}
-                    className="rounded p-0.5 hover:bg-accent"
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-busy={isNaming || undefined}
+                    onClick={() => store.setActiveTab(tab.key)}
+                    onDoubleClick={() => open("rename", tab.key)}
+                    className="relative z-[1] flex min-w-0 flex-1 items-center gap-2 py-2.5"
                   >
-                    <RefreshCw className="size-3" />
+                    {tab.kind === "document" ? (
+                      isNaming ? (
+                        <span
+                          className="workspace-tab-ai-icon"
+                          aria-hidden="true"
+                        >
+                          <span className="workspace-tab-ai-halo" />
+                          <Sparkles className="workspace-tab-ai-sparkle size-3.5" />
+                        </span>
+                      ) : (
+                        <Braces
+                          aria-hidden="true"
+                          className={`size-3.5 shrink-0 text-primary ${isJustNamed ? "workspace-tab-icon-settle" : ""}`}
+                        />
+                      )
+                    ) : (
+                      <Blocks
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0"
+                      />
+                    )}
+                    <span className="flex min-w-0 items-center gap-1">
+                      <span
+                        className={`truncate ${
+                          isNaming
+                            ? "workspace-tab-title-naming"
+                            : isJustNamed
+                              ? "workspace-tab-title-reveal"
+                              : ""
+                        }`}
+                      >
+                        {tab.title}
+                      </span>
+                      {isNaming && (
+                        <span
+                          className="workspace-tab-ai-dots"
+                          aria-hidden="true"
+                        >
+                          <span />
+                          <span />
+                          <span />
+                        </span>
+                      )}
+                    </span>
                   </button>
-                )}
-                <button
-                  aria-label={t("关闭 {0}", { 0: tab.title })}
-                  className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  onClick={() => {
-                    store.closeTab(tab.key);
-                    onClose?.([tab.key]);
-                  }}
-                >
-                  <X className="size-3.5" />
-                </button>
-              </div>
-            </ContextMenu.Trigger>
-            <ContextMenu.Portal>
-              <ContextMenu.Content
-                onCloseAutoFocus={(event) => {
-                  if (openingDialogRef.current) {
-                    event.preventDefault();
-                    openingDialogRef.current = false;
-                  }
-                }}
-                className="z-50 min-w-40 rounded-lg border bg-popover p-1 text-[13px] shadow-lg"
-              >
-                {[
-                  [t("重命名"), () => open("rename", tab.key)],
-                  [
-                    t("关闭"),
-                    () => {
+                  {Boolean(tab.extraData?.url) && (
+                    <button
+                      aria-label={t("刷新 {0}", { 0: tab.title })}
+                      onClick={() => open("refresh", tab.key)}
+                      className="relative z-[1] rounded p-0.5 hover:bg-accent"
+                    >
+                      <RefreshCw className="size-3" />
+                    </button>
+                  )}
+                  <button
+                    aria-label={t("关闭 {0}", { 0: tab.title })}
+                    className="relative z-[1] rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    onClick={() => {
                       store.closeTab(tab.key);
                       onClose?.([tab.key]);
-                    },
-                  ],
-                  [
-                    t("关闭其他标签"),
-                    () => {
-                      const closed = store.closeOtherTabs(tab.key);
-                      onClose?.(closed);
-                    },
-                  ],
-                  [
-                    t("关闭左侧标签"),
-                    () => {
-                      const closed = store.closeLeftTabs(tab.key);
-                      onClose?.(closed);
-                    },
-                  ],
-                  [
-                    t("关闭右侧标签"),
-                    () => {
-                      const closed = store.closeRightTabs(tab.key);
-                      onClose?.(closed);
-                    },
-                  ],
-                  [
-                    t("关闭全部标签"),
-                    () => {
-                      const closed = store.closeAllTabs();
-                      onClose?.(closed);
-                    },
-                  ],
-                ].map(([label, action]) => (
-                  <ContextMenu.Item
-                    key={String(label)}
-                    onSelect={action as () => void}
-                    className="cursor-default rounded px-2 py-1.5 outline-none focus:bg-accent"
+                    }}
                   >
-                    {String(label)}
-                  </ContextMenu.Item>
-                ))}
-              </ContextMenu.Content>
-            </ContextMenu.Portal>
-          </ContextMenu.Root>
-        ))}
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              </ContextMenu.Trigger>
+              <ContextMenu.Portal>
+                <ContextMenu.Content
+                  onCloseAutoFocus={(event) => {
+                    if (openingDialogRef.current) {
+                      event.preventDefault();
+                      openingDialogRef.current = false;
+                    }
+                  }}
+                  className="z-50 min-w-40 rounded-lg border bg-popover p-1 text-[13px] shadow-lg"
+                >
+                  {[
+                    [t("重命名"), () => open("rename", tab.key)],
+                    [
+                      t("关闭"),
+                      () => {
+                        store.closeTab(tab.key);
+                        onClose?.([tab.key]);
+                      },
+                    ],
+                    [
+                      t("关闭其他标签"),
+                      () => {
+                        const closed = store.closeOtherTabs(tab.key);
+                        onClose?.(closed);
+                      },
+                    ],
+                    [
+                      t("关闭左侧标签"),
+                      () => {
+                        const closed = store.closeLeftTabs(tab.key);
+                        onClose?.(closed);
+                      },
+                    ],
+                    [
+                      t("关闭右侧标签"),
+                      () => {
+                        const closed = store.closeRightTabs(tab.key);
+                        onClose?.(closed);
+                      },
+                    ],
+                    [
+                      t("关闭全部标签"),
+                      () => {
+                        const closed = store.closeAllTabs();
+                        onClose?.(closed);
+                      },
+                    ],
+                  ].map(([label, action]) => (
+                    <ContextMenu.Item
+                      key={String(label)}
+                      onSelect={action as () => void}
+                      className="cursor-default rounded px-2 py-1.5 outline-none focus:bg-accent"
+                    >
+                      {String(label)}
+                    </ContextMenu.Item>
+                  ))}
+                </ContextMenu.Content>
+              </ContextMenu.Portal>
+            </ContextMenu.Root>
+          );
+        })}
       </div>
       <div className="workspace-tab-actions flex shrink-0 items-center gap-1 px-1">
         <WorkspaceSearchTrigger />

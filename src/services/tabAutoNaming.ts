@@ -71,6 +71,7 @@ export async function generateAutoTabTitle(
 
 export const tabAutoNamingController = new TabAutoNamingController({
   isEnabled: () => useSettingsStore.getState().aiAutoTabNamingEnabled,
+  canGenerate: canUseCurrentAIRoute,
   isHydrated: () => useTabStore.getState().hydrated,
   isRemoteSync: isTabStoreRemoteSync,
   getTab: (key) => useTabStore.getState().getTabByKey(key),

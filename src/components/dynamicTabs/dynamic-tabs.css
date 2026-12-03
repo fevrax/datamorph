@@ -1,0 +1,390 @@
+.workspace-tab {
+  --tab-ai-accent-bright: #8b7cf6;
+  --tab-ai-bar-track: color-mix(in srgb, var(--primary) 22%, transparent);
+  --tab-ai-bar-glow: color-mix(in srgb, var(--primary) 42%, transparent);
+  --tab-ai-surface: color-mix(in srgb, var(--primary) 4.5%, var(--background));
+  --tab-ai-surface-inactive: color-mix(in srgb, var(--primary) 3%, transparent);
+  --tab-ai-sheen-soft: color-mix(in srgb, var(--primary) 8%, transparent);
+  --tab-ai-sheen-peak: color-mix(
+    in srgb,
+    var(--tab-ai-accent-bright) 16%,
+    transparent
+  );
+  --tab-ai-icon-glow: color-mix(in srgb, var(--primary) 30%, transparent);
+  --tab-ai-title-base: color-mix(
+    in srgb,
+    var(--foreground) 72%,
+    var(--primary)
+  );
+  --tab-ai-title-peak: color-mix(in srgb, var(--primary) 62%, #ffffff);
+  position: relative;
+  overflow: hidden;
+  padding-top: 2px;
+  transition:
+    background-color 220ms ease,
+    color 180ms ease;
+}
+
+.workspace-tab[data-active="false"] {
+  --tab-ai-title-base: color-mix(
+    in srgb,
+    var(--muted-foreground) 80%,
+    var(--primary)
+  );
+  --tab-ai-title-peak: color-mix(in srgb, var(--primary) 72%, #ffffff);
+}
+
+.dark .workspace-tab {
+  --tab-ai-accent-bright: #c4b5fd;
+  --tab-ai-bar-track: color-mix(in srgb, var(--primary) 26%, transparent);
+  --tab-ai-bar-glow: color-mix(in srgb, var(--primary) 55%, transparent);
+  --tab-ai-surface: color-mix(in srgb, var(--primary) 7.5%, var(--background));
+  --tab-ai-surface-inactive: color-mix(
+    in srgb,
+    var(--primary) 4.5%,
+    transparent
+  );
+  --tab-ai-sheen-soft: color-mix(in srgb, var(--primary) 11%, transparent);
+  --tab-ai-sheen-peak: color-mix(
+    in srgb,
+    var(--tab-ai-accent-bright) 20%,
+    transparent
+  );
+  --tab-ai-icon-glow: color-mix(in srgb, var(--primary) 38%, transparent);
+  --tab-ai-title-base: color-mix(
+    in srgb,
+    var(--foreground) 68%,
+    var(--muted-foreground)
+  );
+  --tab-ai-title-peak: #ffffff;
+}
+
+.dark .workspace-tab[data-active="false"] {
+  --tab-ai-title-base: color-mix(
+    in srgb,
+    var(--muted-foreground) 84%,
+    var(--primary)
+  );
+  --tab-ai-title-peak: #eef1ff;
+}
+
+.workspace-tab > [role="tab"]:focus-visible {
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+
+.workspace-tab::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: transparent;
+  pointer-events: none;
+  z-index: 2;
+  transition: background-color 180ms ease;
+}
+
+.workspace-tab[data-active="true"]::before {
+  background: var(--primary);
+}
+
+.workspace-tab[data-ai-naming="true"] {
+  background: var(--tab-ai-surface-inactive);
+}
+
+.workspace-tab[data-ai-naming="true"][data-active="false"]:hover {
+  background: color-mix(in srgb, var(--primary) 8%, var(--secondary));
+}
+
+.workspace-tab[data-ai-naming="true"][data-active="true"] {
+  background: var(--tab-ai-surface);
+}
+
+.workspace-tab[data-ai-naming="true"]::before {
+  background: linear-gradient(
+    90deg,
+    var(--tab-ai-bar-track) 0%,
+    var(--tab-ai-bar-track) 36%,
+    var(--primary) 46%,
+    var(--tab-ai-accent-bright) 50%,
+    var(--primary) 54%,
+    var(--tab-ai-bar-track) 64%,
+    var(--tab-ai-bar-track) 100%
+  );
+  background-size: 320% 100%;
+  animation: tabAiBarSweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.workspace-tab[data-ai-naming="true"][data-active="true"]::before {
+  box-shadow: 0 1px 6px var(--tab-ai-bar-glow);
+}
+
+.workspace-tab::after {
+  content: "";
+  position: absolute;
+  inset: 2px 0 0 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+}
+
+.workspace-tab[data-ai-naming="true"]::after {
+  opacity: 1;
+  background: linear-gradient(
+    105deg,
+    transparent 16%,
+    var(--tab-ai-sheen-soft) 40%,
+    var(--tab-ai-sheen-peak) 50%,
+    var(--tab-ai-sheen-soft) 60%,
+    transparent 84%
+  );
+  will-change: transform;
+  animation: tabAiSheenSweep 2.1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.workspace-tab[data-ai-named-reveal="true"]::after {
+  background: linear-gradient(
+    105deg,
+    transparent 16%,
+    var(--tab-ai-sheen-soft) 40%,
+    var(--tab-ai-sheen-peak) 50%,
+    var(--tab-ai-sheen-soft) 60%,
+    transparent 84%
+  );
+  will-change: transform, opacity;
+  animation: tabAiRevealSheen 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.workspace-tab-ai-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.workspace-tab-ai-halo {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    var(--tab-ai-icon-glow) 0%,
+    transparent 72%
+  );
+  pointer-events: none;
+  animation: tabAiHaloPulse 1.8s ease-in-out infinite;
+}
+
+.workspace-tab-ai-sparkle {
+  position: relative;
+  color: var(--primary);
+  animation: tabAiSparkleTwinkle 1.8s ease-in-out infinite;
+}
+
+.workspace-tab-icon-settle {
+  animation: tabAiIconSettle 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.workspace-tab-title-naming {
+  display: block;
+  min-width: 0;
+  color: var(--tab-ai-title-base);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    .workspace-tab-title-naming {
+      background-image: linear-gradient(
+        90deg,
+        var(--tab-ai-title-base) 0%,
+        var(--tab-ai-title-base) 36%,
+        var(--tab-ai-title-peak) 50%,
+        var(--tab-ai-title-base) 64%,
+        var(--tab-ai-title-base) 100%
+      );
+      background-size: 300% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: tabAiTextShimmer 1.8s linear infinite;
+    }
+  }
+}
+
+.workspace-tab-title-reveal {
+  display: block;
+  min-width: 0;
+  animation: tabAiTitleReveal 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.workspace-tab-ai-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  flex-shrink: 0;
+  padding-top: 1px;
+}
+
+.workspace-tab-ai-dots > span {
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--primary);
+  opacity: 0.3;
+  animation: tabAiDotWave 1.2s ease-in-out infinite;
+}
+
+.workspace-tab-ai-dots > span:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+.workspace-tab-ai-dots > span:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+@keyframes tabAiBarSweep {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+@keyframes tabAiSheenSweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(110%);
+  }
+}
+
+@keyframes tabAiRevealSheen {
+  0% {
+    opacity: 0.95;
+    transform: translateX(-110%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(110%);
+  }
+}
+
+@keyframes tabAiHaloPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes tabAiSparkleTwinkle {
+  0%,
+  100% {
+    opacity: 0.82;
+    transform: scale(0.92) rotate(-5deg);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1.08) rotate(7deg);
+  }
+  68% {
+    opacity: 0.9;
+    transform: scale(0.97) rotate(-2deg);
+  }
+}
+
+@keyframes tabAiTextShimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+@keyframes tabAiDotWave {
+  0%,
+  75%,
+  100% {
+    opacity: 0.28;
+    transform: translateY(0) scale(0.85);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.1);
+  }
+}
+
+@keyframes tabAiTitleReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(1.5px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes tabAiIconSettle {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.76) rotate(-10deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.08) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-tab[data-ai-naming="true"]::before {
+    background: var(--primary);
+    background-size: 100% 100%;
+    box-shadow: none;
+    animation: none;
+  }
+
+  .workspace-tab[data-ai-naming="true"]::after,
+  .workspace-tab[data-ai-named-reveal="true"]::after {
+    display: none;
+    animation: none;
+  }
+
+  .workspace-tab-ai-halo,
+  .workspace-tab-ai-sparkle,
+  .workspace-tab-icon-settle,
+  .workspace-tab-title-reveal,
+  .workspace-tab-ai-dots > span {
+    animation: none;
+  }
+
+  .workspace-tab-ai-halo {
+    opacity: 0.6;
+    transform: none;
+  }
+
+  .workspace-tab-ai-dots > span {
+    opacity: 0.72;
+  }
+
+  .workspace-tab-title-naming {
+    color: var(--primary);
+    transition: none;
+  }
+}
