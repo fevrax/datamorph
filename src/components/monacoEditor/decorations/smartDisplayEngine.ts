@@ -5,6 +5,7 @@ import { useTabStore } from "@/store/useTabStore";
 import clipboard from "@/utils/clipboard";
 import type { SmartFlags, SmartHint } from "@/workers/smartDisplay";
 import type { SmartRequest } from "@/workers/smartDisplay.worker";
+import { buildSmartDisplayHoverContents } from "./hoverContent";
 
 interface DisplayEntry {
   editor: monaco.editor.IStandaloneCodeEditor;
@@ -32,18 +33,6 @@ const flags = (): SmartFlags => {
 const isEnabled = (editor: monaco.editor.IStandaloneCodeEditor) =>
   ["json", "json5"].includes(editor.getModel()?.getLanguageId() || "") &&
   Object.values(flags()).some(Boolean);
-function plain(value: string) {
-  return value.replace(/[\\`*_{}\[\]()<>#+.!|]/g, "\\$&");
-}
-function code(value: string, language: string) {
-  const fence = "`".repeat(
-    Math.max(
-      3,
-      ...[...value.matchAll(/`+/g)].map((match) => match[0].length + 1),
-    ),
-  );
-  return `${fence}${language}\n${value}\n${fence}`;
-}
 
 export function attachSmartDisplay(
   editor: monaco.editor.IStandaloneCodeEditor,
@@ -315,46 +304,11 @@ export function attachSmartDisplay(
       entry.actions = hints;
       entry.actionVersion = version;
       entry.actionId = id;
-      const contents: monaco.IMarkdownString[] = [];
-      hints.forEach((hint, index) => {
-        const label =
-          hint.kind === "color"
-            ? t("颜色预览")
-            : hint.kind === "embeddedJson"
-              ? t("JSON 字符串")
-              : hint.label;
-        contents.push({ value: `**${plain(label)}**` });
-        if (hint.preview)
-          contents.push({
-            value: code(
-              hint.preview,
-              hint.kind === "embeddedJson" ? "json" : "text",
-            ),
-          });
-        if (hint.truncated)
-          contents.push({
-            value: t("预览已截断，复制或新标签打开可查看完整内容。"),
-          });
-        if (hint.content !== undefined) {
-          const args = encodeURIComponent(
-            JSON.stringify([editor.getId(), id, index]),
-          );
-          const copyLabel =
-            hint.kind === "embeddedJson" ? t("复制 JSON") : t("复制内容");
-          const openLink =
-            hint.kind === "color"
-              ? ""
-              : t(" · [新标签打开](command:datamorph.smartOpen?{0})", {
-                  0: args,
-                });
-          contents.push({
-            value: `[${copyLabel}](command:datamorph.smartCopy?${args})${openLink}`,
-            isTrusted: {
-              enabledCommands: ["datamorph.smartCopy", "datamorph.smartOpen"],
-            },
-          });
-        }
-      });
+      const contents = buildSmartDisplayHoverContents(
+        hints,
+        editor.getId(),
+        id,
+      );
       const from = model.getPositionAt(hints[0].start),
         to = model.getPositionAt(hints[0].end);
       return {

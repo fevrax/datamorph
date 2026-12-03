@@ -92,6 +92,25 @@
   margin-right: 0;
 }
 
+/* Keep decorator hover action links pinned at the top while scrolling long previews. */
+.monaco-editor
+  .monaco-hover
+  .markdown-hover:not(:last-child):has(
+    a[data-href^="command:datamorph.copyDecoded"],
+    a[data-href^="command:datamorph.smartCopy"]
+  ) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: var(--vscode-editorHoverWidget-background);
+  border-bottom: 1px solid
+    color-mix(
+      in srgb,
+      var(--vscode-editorHoverWidget-border, var(--border)) 65%,
+      transparent
+    );
+}
+
 /* 图片预览弹窗样式 */
 .image-preview-container {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;

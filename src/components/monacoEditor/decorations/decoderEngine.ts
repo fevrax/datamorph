@@ -9,6 +9,7 @@ import {
   type DecodedToken,
 } from "./detectors";
 import { formatDecoderPillText } from "./hintFormatting";
+import { buildDecoderHoverContents } from "./hoverContent";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { OPEN_TIME_ZONE_EVENT, resolveTimeZone } from "@/utils/timeZone";
 import clipboard from "@/utils/clipboard";
@@ -211,27 +212,6 @@ export function refreshGlobalDecoders() {
     ),
   );
 }
-function escapeMarkdown(text: string) {
-  return text.replace(/[\\`*_{}\[\]()<>#+.!|]/g, "\\$&");
-}
-const titles = {
-  get timestamp() {
-    return t("时间戳");
-  },
-  get base64() {
-    return t("Base64 解码");
-  },
-  get unicode() {
-    return t("Unicode 解码");
-  },
-  get url() {
-    return t("URL 解码");
-  },
-  get image() {
-    return t("图片预览");
-  },
-};
-
 function dismissDecoderHovers() {
   entries.forEach(({ editor }) => {
     // Monaco 0.52 has no public hide-hover action. Dismiss its cached content
@@ -305,55 +285,7 @@ export function registerDecoderProviders() {
           position.lineNumber,
           matches[0].end + 1,
         ),
-        contents: matches.flatMap((token) => {
-          const args = encodeURIComponent(JSON.stringify([token.decoded]));
-          return [
-            {
-              value:
-                "**" +
-                titles[token.kind] +
-                "**" +
-                (token.kind === "timestamp"
-                  ? t(" · {0} · [切换时区](command:datamorph.selectTimeZone)", {
-                      0: escapeMarkdown(
-                        resolveTimeZone(
-                          useSettingsStore.getState().timestampTimeZone,
-                        ),
-                      ),
-                    })
-                  : ""),
-              isTrusted: { enabledCommands: ["datamorph.selectTimeZone"] },
-            },
-            token.kind === "image"
-              ? {
-                  value: t(
-                    "[打开图片预览](command:datamorph.previewImage?{0})",
-                    { 0: args },
-                  ),
-                  isTrusted: { enabledCommands: ["datamorph.previewImage"] },
-                }
-              : { value: escapeMarkdown(token.decoded.slice(0, 12000)) },
-            {
-              value:
-                t(
-                  "[复制](command:datamorph.copyDecoded?{0}) · [新标签打开](command:datamorph.openDecoded?{1})",
-                  { 0: args, 1: args },
-                ) +
-                (/^https?:\/\//i.test(token.decoded)
-                  ? t(" · [打开链接](command:datamorph.openLink?{0})", {
-                      0: args,
-                    })
-                  : ""),
-              isTrusted: {
-                enabledCommands: [
-                  "datamorph.copyDecoded",
-                  "datamorph.openDecoded",
-                  "datamorph.openLink",
-                ],
-              },
-            },
-          ];
-        }),
+        contents: buildDecoderHoverContents(matches, timeZone),
       };
     },
   });
