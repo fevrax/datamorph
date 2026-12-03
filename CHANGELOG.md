@@ -1,3 +1,10 @@
+# [2.11.0](https://github.com/fevrax/datamorph/compare/v2.10.0...v2.11.0) (2026-12-03)
+
+
+### Features
+
+* **tabs:** add loading animation while AI auto-names tabs ([9209057](https://github.com/fevrax/datamorph/commit/9209057beb8aa3c7faf37fc614bd06bb8938fcc4)), closes [#43](https://github.com/fevrax/datamorph/issues/43)
+
 # [2.10.0](https://github.com/fevrax/datamorph/compare/v2.9.2...v2.10.0) (2026-12-03)
 
 
