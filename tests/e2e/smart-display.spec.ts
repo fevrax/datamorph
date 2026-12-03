@@ -603,3 +603,139 @@ test("inline decoder badges render at line end with per-kind styles and respect 
   await expect(page.locator(".json-decoded-pill-timestamp")).toHaveCount(1);
   expect(await content(page)).toBe(source);
 });
+
+test("decorator hover action buttons stay at the top for long embedded JSON and Base64 previews", async ({
+  page,
+}) => {
+  await ready(page);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  const largeEmbedded = JSON.stringify(
+    Object.fromEntries(
+      Array.from({ length: 180 }, (_, index) => [
+        `field_${String(index).padStart(3, "0")}`,
+        `value_${index}_${"long_segment_".repeat(3)}`,
+      ]),
+    ),
+  );
+  const longBase64Plain = Array.from(
+    { length: 120 },
+    (_, index) => `decoded-line-${index}: ${"content-".repeat(8)}`,
+  ).join("\n");
+  const longBase64 = Buffer.from(longBase64Plain, "utf8").toString("base64");
+
+  const source = JSON.stringify(
+    {
+      largePayload: largeEmbedded,
+      encodedText: longBase64,
+    },
+    null,
+    2,
+  );
+  await replace(page, source);
+
+  // 1. Long Base64 decoded hover: buttons appear above decoded text and work without scrolling
+  await hover(page, longBase64.slice(0, 24));
+  const popup = page.locator(".monaco-hover:visible");
+  await expect(popup).toContainText("Base64 解码");
+  const copyDecodedLink = popup.getByRole("link", {
+    name: "复制",
+    exact: true,
+  });
+  const openDecodedLink = popup.getByRole("link", {
+    name: "新标签打开",
+    exact: true,
+  });
+  const decodedBody = popup
+    .locator(".markdown-hover")
+    .filter({ hasText: "decoded-line-0" })
+    .first();
+
+  await expect(copyDecodedLink).toBeVisible();
+  await expect(openDecodedLink).toBeVisible();
+  await expect(decodedBody).toBeVisible();
+
+  const b64HoverBox = (await popup.boundingBox())!;
+  const copyDecodedBox = (await copyDecodedLink.boundingBox())!;
+  const decodedBodyBox = (await decodedBody.boundingBox())!;
+  expect(copyDecodedBox.y).toBeGreaterThanOrEqual(b64HoverBox.y);
+  expect(copyDecodedBox.y + copyDecodedBox.height).toBeLessThanOrEqual(
+    b64HoverBox.y + b64HoverBox.height,
+  );
+  expect(copyDecodedBox.y).toBeLessThan(decodedBodyBox.y);
+
+  await page.screenshot({
+    path: "artifacts/hover-actions-top-base64.png",
+    animations: "disabled",
+  });
+
+  await copyDecodedLink.click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("decoded-line-119");
+
+  await page.keyboard.press("Escape");
+  await expect(popup).toHaveCount(0);
+
+  // 2. Long truncated embedded JSON hover: buttons appear above preview and stay pinned on scroll
+  await hover(page, "field_000");
+  await expect(popup).toContainText("JSON 字符串");
+  await expect(popup).toContainText("预览已截断");
+
+  const copyJsonLink = popup.getByRole("link", {
+    name: "复制 JSON",
+    exact: true,
+  });
+  const openJsonLink = popup.getByRole("link", {
+    name: "新标签打开",
+    exact: true,
+  });
+  const jsonCodeBlock = popup.locator(".monaco-tokenized-source").first();
+
+  await expect(copyJsonLink).toBeVisible();
+  await expect(openJsonLink).toBeVisible();
+  await expect(jsonCodeBlock).toBeVisible();
+
+  const hoverBox = (await popup.boundingBox())!;
+  const copyJsonBox = (await copyJsonLink.boundingBox())!;
+  const jsonCodeBox = (await jsonCodeBlock.boundingBox())!;
+  expect(copyJsonBox.y).toBeGreaterThanOrEqual(hoverBox.y);
+  expect(copyJsonBox.y + copyJsonBox.height).toBeLessThanOrEqual(
+    hoverBox.y + hoverBox.height,
+  );
+  expect(copyJsonBox.y).toBeLessThan(jsonCodeBox.y);
+
+  await page.screenshot({
+    path: "artifacts/hover-actions-top-json.png",
+    animations: "disabled",
+  });
+
+  // Scroll down inside hover with a real wheel event and ensure action links stay pinned
+  await page.mouse.move(
+    hoverBox.x + hoverBox.width / 2,
+    hoverBox.y + hoverBox.height / 2,
+  );
+  await page.mouse.wheel(0, 300);
+  await expect
+    .poll(() =>
+      popup.evaluate(
+        (el) =>
+          (el.querySelector(".monaco-hover-content") as HTMLElement | null)
+            ?.scrollTop ?? 0,
+      ),
+    )
+    .toBeGreaterThan(0);
+  const pinnedCopyJsonBox = (await copyJsonLink.boundingBox())!;
+  expect(pinnedCopyJsonBox.y).toBeGreaterThanOrEqual(hoverBox.y - 1);
+  expect(pinnedCopyJsonBox.y + pinnedCopyJsonBox.height).toBeLessThanOrEqual(
+    hoverBox.y + hoverBox.height,
+  );
+
+  await copyJsonLink.click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain('"field_179"');
+
+  await openJsonLink.click();
+  await expect.poll(() => content(page)).toContain('"field_179"');
+});
