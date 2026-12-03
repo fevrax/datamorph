@@ -336,3 +336,196 @@ test("AI auto tab naming is disabled by default, persists in settings, names def
   ).toBeVisible();
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
 });
+
+test("AI auto tab naming animates active and background tabs while waiting, respects reduced motion, and settles cleanly", async ({
+  page,
+}) => {
+  type PendingRequest = {
+    resolve: (result: { status: number; title?: string }) => void;
+  };
+  const pending: PendingRequest[] = [];
+
+  await page.route("**/api/ai/v1/models", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: [{ id: "mock-model" }] }),
+    });
+  });
+
+  await page.route("**/api/ai/v1/chat/completions", async (route) => {
+    const decision = await new Promise<{ status: number; title?: string }>(
+      (resolve) => {
+        pending.push({ resolve });
+      },
+    );
+    if (decision.status !== 200) {
+      await route.fulfill({
+        status: decision.status,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { message: "unavailable" } }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        choices: [
+          { message: { role: "assistant", content: decision.title ?? "" } },
+        ],
+      }),
+    });
+  });
+
+  await page.goto("/");
+  await expect(page.locator(".monaco-editor").first()).toBeVisible();
+
+  await page.evaluate(async () => {
+    const path = "/src/store/useSettingsStore.ts";
+    const { useSettingsStore } = await import(path);
+    useSettingsStore.getState().setAiAutoTabNamingEnabled(true);
+  });
+
+  // 1. Active tab enters animated waiting state while AI request is in flight.
+  await setActiveContent(
+    page,
+    '{"payment":{"event":"charge.succeeded","amount":19800,"currency":"CNY"}}',
+  );
+  await expect.poll(() => pending.length).toBe(1);
+
+  const tab1Button = page.getByRole("tab", { name: "New Tab 1", exact: true });
+  const tab1Wrapper = page.locator(".workspace-tab").filter({
+    has: tab1Button,
+  });
+
+  await expect(tab1Wrapper).toHaveAttribute("data-ai-naming", "true");
+  await expect(tab1Wrapper).toHaveAttribute("data-active", "true");
+  await expect(tab1Wrapper).toHaveAttribute("title", "AI 正在生成标签名称...");
+  await expect(tab1Button).toHaveAttribute("aria-busy", "true");
+  await expect(tab1Wrapper.locator(".workspace-tab-ai-sparkle")).toBeVisible();
+  await expect(
+    tab1Wrapper.locator(".workspace-tab-ai-dots > span"),
+  ).toHaveCount(3);
+
+  const runningAnimations = await tab1Wrapper.evaluate((el) => {
+    const before = getComputedStyle(el, "::before");
+    const after = getComputedStyle(el, "::after");
+    const sparkle = el.querySelector(".workspace-tab-ai-sparkle");
+    const title = el.querySelector(".workspace-tab-title-naming");
+    const dot = el.querySelector(".workspace-tab-ai-dots > span");
+    return {
+      bar: before.animationName,
+      sheen: after.animationName,
+      sparkle: sparkle ? getComputedStyle(sparkle).animationName : null,
+      title: title ? getComputedStyle(title).animationName : null,
+      dot: dot ? getComputedStyle(dot).animationName : null,
+    };
+  });
+  expect(runningAnimations).toEqual({
+    bar: "tabAiBarSweep",
+    sheen: "tabAiSheenSweep",
+    sparkle: "tabAiSparkleTwinkle",
+    title: "tabAiTextShimmer",
+    dot: "tabAiDotWave",
+  });
+
+  // Resolving AI response applies title, clears waiting animation, and plays brief reveal.
+  pending.shift()!.resolve({ status: 200, title: "支付回调日志" });
+
+  const namedTab1 = page.getByRole("tab", {
+    name: "支付回调日志",
+    exact: true,
+  });
+  const namedTab1Wrapper = page
+    .locator(".workspace-tab")
+    .filter({ has: namedTab1 });
+  await expect(namedTab1).toHaveAttribute("aria-selected", "true");
+  await expect(namedTab1).not.toHaveAttribute("aria-busy", "true");
+  await expect(namedTab1Wrapper).not.toHaveAttribute("data-ai-naming", "true");
+  await expect(namedTab1Wrapper.locator(".workspace-tab-ai-dots")).toHaveCount(
+    0,
+  );
+  await expect(namedTab1Wrapper).toHaveAttribute(
+    "data-ai-named-reveal",
+    "true",
+  );
+  await expect(namedTab1Wrapper).not.toHaveAttribute(
+    "data-ai-named-reveal",
+    "true",
+  );
+
+  // 2. Switching away keeps waiting animation active on the background tab only.
+  await page.getByRole("button", { name: "新建文档", exact: true }).click();
+  await expect(
+    page.getByRole("tab", { name: "New Tab 2", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await setActiveContent(
+    page,
+    '{"warehouse":{"region":"ap-east","skuCount":412,"threshold":10}}',
+  );
+  await expect.poll(() => pending.length).toBe(1);
+
+  await namedTab1.click();
+  await expect(namedTab1).toHaveAttribute("aria-selected", "true");
+
+  const tab2Button = page.getByRole("tab", { name: "New Tab 2", exact: true });
+  const tab2Wrapper = page
+    .locator(".workspace-tab")
+    .filter({ has: tab2Button });
+  await expect(tab2Wrapper).toHaveAttribute("data-active", "false");
+  await expect(tab2Wrapper).toHaveAttribute("data-ai-naming", "true");
+  await expect(namedTab1Wrapper).not.toHaveAttribute("data-ai-naming", "true");
+
+  // 3. Reduced motion keeps legible solid text and disables continuous animations.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const reducedState = await tab2Wrapper.evaluate((el) => {
+    const before = getComputedStyle(el, "::before");
+    const sparkle = el.querySelector(".workspace-tab-ai-sparkle");
+    const title = el.querySelector(".workspace-tab-title-naming");
+    return {
+      barAnimation: before.animationName,
+      sparkleAnimation: sparkle
+        ? getComputedStyle(sparkle).animationName
+        : null,
+      titleAnimation: title ? getComputedStyle(title).animationName : null,
+      titleBackground: title ? getComputedStyle(title).backgroundImage : null,
+      titleColor: title ? getComputedStyle(title).color : null,
+    };
+  });
+  expect(reducedState.barAnimation).toBe("none");
+  expect(reducedState.sparkleAnimation).toBe("none");
+  expect(reducedState.titleAnimation).toBe("none");
+  expect(reducedState.titleBackground).toBe("none");
+  expect(reducedState.titleColor).not.toBe("rgba(0, 0, 0, 0)");
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  pending.shift()!.resolve({ status: 200, title: "仓库库存配置" });
+  await expect(
+    page.getByRole("tab", { name: "仓库库存配置", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".workspace-tab").filter({
+      has: page.getByRole("tab", { name: "仓库库存配置", exact: true }),
+    }),
+  ).not.toHaveAttribute("data-ai-naming", "true");
+
+  // 4. Failed AI request clears waiting state cleanly without triggering reveal.
+  await page.getByRole("button", { name: "新建文档", exact: true }).click();
+  await expect(
+    page.getByRole("tab", { name: "New Tab 3", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await setActiveContent(
+    page,
+    '{"alerts":[{"service":"gateway","severity":"warning"}]}',
+  );
+  await expect.poll(() => pending.length).toBe(1);
+
+  const tab3Wrapper = page.locator(".workspace-tab").filter({
+    has: page.getByRole("tab", { name: "New Tab 3", exact: true }),
+  });
+  await expect(tab3Wrapper).toHaveAttribute("data-ai-naming", "true");
+  pending.shift()!.resolve({ status: 503 });
+  await expect(tab3Wrapper).not.toHaveAttribute("data-ai-naming", "true");
+  await expect(tab3Wrapper).not.toHaveAttribute("data-ai-named-reveal", "true");
+});

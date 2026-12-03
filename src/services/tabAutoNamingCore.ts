@@ -61,6 +61,7 @@ export interface AutoTabNamingInput {
 export interface TabAutoNamingDependencies {
   debounceMs?: number;
   isEnabled: () => boolean;
+  canGenerate?: () => boolean;
   isHydrated: () => boolean;
   isRemoteSync: () => boolean;
   getTab: (key: string) => AutoNamingTabSnapshot | undefined;
@@ -72,6 +73,47 @@ export interface TabAutoNamingDependencies {
     expectedRevision?: number,
   ) => boolean;
   generateTitle: (input: AutoTabNamingInput) => Promise<string | null>;
+}
+
+export interface TabNamingDisplayState {
+  key: string;
+  title: string;
+  autoNamed?: boolean;
+}
+
+export function reconcileAutoNamedTabs(
+  tabs: readonly TabNamingDisplayState[],
+  namingTabKeys: ReadonlySet<string>,
+  namingStartTitles: Map<string, string>,
+): string[] {
+  const activeKeys = new Set<string>();
+  const newlyNamed: string[] = [];
+
+  for (const tab of tabs) {
+    activeKeys.add(tab.key);
+    if (namingTabKeys.has(tab.key)) {
+      if (!namingStartTitles.has(tab.key)) {
+        namingStartTitles.set(tab.key, tab.title);
+      }
+      continue;
+    }
+
+    const startTitle = namingStartTitles.get(tab.key);
+    if (startTitle !== undefined) {
+      namingStartTitles.delete(tab.key);
+      if (tab.autoNamed && tab.title !== startTitle) {
+        newlyNamed.push(tab.key);
+      }
+    }
+  }
+
+  for (const key of Array.from(namingStartTitles.keys())) {
+    if (!activeKeys.has(key)) {
+      namingStartTitles.delete(key);
+    }
+  }
+
+  return newlyNamed;
 }
 
 export function isEligibleForAutoTabNaming(
@@ -203,6 +245,7 @@ export class TabAutoNamingController {
     this.deps = {
       ...deps,
       debounceMs: deps.debounceMs ?? AUTO_TAB_NAME_DEBOUNCE_MS,
+      canGenerate: deps.canGenerate ?? (() => true),
     };
   }
 
@@ -240,7 +283,7 @@ export class TabAutoNamingController {
   }
 
   private async run(key: string): Promise<void> {
-    if (!this.deps.isEnabled()) return;
+    if (!this.deps.isEnabled() || !this.deps.canGenerate()) return;
 
     const tab = this.deps.getTab(key);
     if (!isEligibleForAutoTabNaming(tab)) return;

@@ -15,6 +15,7 @@ import {
   TabAutoNamingController,
   buildAutoTabNamingMessages,
   isEligibleForAutoTabNaming,
+  reconcileAutoNamedTabs,
   sanitizeAutoTabTitle,
   type AutoNamingTabSnapshot,
   type AutoTabNamingInput,
@@ -410,4 +411,119 @@ test("TabAutoNamingController debounces edits, cancels stale requests, respects 
     unsubscribe();
     controller.dispose();
   }
+});
+
+test("TabAutoNamingController skips naming state when current AI route is unavailable", async () => {
+  const store = makeFakeStore();
+  let routeReady = false;
+  const calls: string[] = [];
+  let namingChanges = 0;
+
+  const controller = new TabAutoNamingController({
+    debounceMs: 15,
+    isEnabled: () => true,
+    canGenerate: () => routeReady,
+    isHydrated: store.isHydrated,
+    isRemoteSync: store.isRemote,
+    getTab: store.getTab,
+    getActiveTab: store.getActiveTab,
+    getLocale: () => "zh-CN",
+    applyTitle: store.applyAutoTitle,
+    generateTitle: async (input: AutoTabNamingInput) => {
+      calls.push(input.content);
+      return "Order Summary";
+    },
+  });
+
+  const unsubscribeStore = store.subscribe((state, previous) => {
+    controller.handleTabStoreChange(state, previous);
+  });
+  const unsubscribeNaming = controller.subscribe(() => {
+    namingChanges += 1;
+  });
+
+  try {
+    store.setHydrated(true);
+    store.addTab("tab-unconfigured");
+    store.updateContent("tab-unconfigured", '{"orders":[{"id":1,"total":42}]}');
+    await wait(40);
+    assert.equal(calls.length, 0);
+    assert.equal(namingChanges, 0);
+    assert.equal(controller.getNamingTabs().size, 0);
+    assert.equal(store.getTab("tab-unconfigured")?.title, "New Tab 1");
+
+    // Once the AI route becomes usable, scheduling runs normally without stale attempt cache.
+    routeReady = true;
+    controller.schedule("tab-unconfigured");
+    await wait(40);
+    assert.equal(calls.length, 1);
+    assert.equal(namingChanges, 2);
+    assert.equal(controller.getNamingTabs().size, 0);
+    assert.equal(store.getTab("tab-unconfigured")?.title, "Order Summary");
+  } finally {
+    unsubscribeNaming();
+    unsubscribeStore();
+    controller.dispose();
+  }
+});
+
+test("reconcileAutoNamedTabs detects completed auto-names and ignores manual renames, failures, and closed tabs", () => {
+  const startTitles = new Map<string, string>();
+
+  // Already auto-named tab on initial mount does not spuriously trigger reveal.
+  assert.deepEqual(
+    reconcileAutoNamedTabs(
+      [{ key: "existing", title: "Existing AI Title", autoNamed: true }],
+      new Set(),
+      startTitles,
+    ),
+    [],
+  );
+
+  // Start naming three tabs simultaneously.
+  assert.deepEqual(
+    reconcileAutoNamedTabs(
+      [
+        { key: "t-ok", title: "New Tab 1", autoNamed: false },
+        { key: "t-manual", title: "New Tab 2", autoNamed: false },
+        { key: "t-fail", title: "New Tab 3", autoNamed: false },
+        { key: "t-close", title: "New Tab 4", autoNamed: false },
+      ],
+      new Set(["t-ok", "t-manual", "t-fail", "t-close"]),
+      startTitles,
+    ),
+    [],
+  );
+  assert.equal(startTitles.get("t-ok"), "New Tab 1");
+
+  // Even if title updates before naming flag clears, original start title is preserved.
+  assert.deepEqual(
+    reconcileAutoNamedTabs(
+      [
+        { key: "t-ok", title: "用户订单列表", autoNamed: true },
+        { key: "t-manual", title: "New Tab 2", autoNamed: false },
+        { key: "t-fail", title: "New Tab 3", autoNamed: false },
+        { key: "t-close", title: "New Tab 4", autoNamed: false },
+      ],
+      new Set(["t-ok", "t-manual", "t-fail", "t-close"]),
+      startTitles,
+    ),
+    [],
+  );
+  assert.equal(startTitles.get("t-ok"), "New Tab 1");
+
+  // Finish: t-ok succeeds, t-manual is renamed by user, t-fail keeps default title, t-close is closed.
+  assert.deepEqual(
+    reconcileAutoNamedTabs(
+      [
+        { key: "t-ok", title: "用户订单列表", autoNamed: true },
+        { key: "t-manual", title: "prod-db.json", autoNamed: false },
+        { key: "t-fail", title: "New Tab 3", autoNamed: false },
+      ],
+      new Set(),
+      startTitles,
+    ),
+    ["t-ok"],
+  );
+  assert.equal(startTitles.size, 0);
 });

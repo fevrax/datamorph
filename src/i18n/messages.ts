@@ -1216,6 +1216,7 @@ export const messages = {
   "开启后，输入或粘贴内容时使用当前 AI 线路自动为默认标签页生成名称":
     "Automatically name default tabs from their content using the active AI route",
   "AI 自动命名标签已{0}": "AI auto-name tabs {0}",
+  "AI 正在生成标签名称...": "AI is generating a tab name...",
   "自动识别 19+ 数据格式，支持行内智能解码与多视图切换。":
     "Auto-detects 19+ formats with inline decoding and multi-view switching.",
   预览数据形态: "Preview data shapes",
