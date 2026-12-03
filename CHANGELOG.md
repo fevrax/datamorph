@@ -1,3 +1,10 @@
+# [2.10.0](https://github.com/fevrax/datamorph/compare/v2.9.2...v2.10.0) (2026-12-03)
+
+
+### Features
+
+* **editor:** move decorator hover action buttons to top ([f0c9bdd](https://github.com/fevrax/datamorph/commit/f0c9bdda92d7fde049458a8338a324d6f944b77c)), closes [#38](https://github.com/fevrax/datamorph/issues/38)
+
 ## [2.9.2](https://github.com/fevrax/datamorph/compare/v2.9.1...v2.9.2) (2026-11-23)
 
 
