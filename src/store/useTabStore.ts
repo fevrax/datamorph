@@ -819,7 +819,12 @@ export async function flushTabStore({
   if (!useSettingsStore.getState().persistentDataEnabled || resetting) return;
   const attempt = writing.then(async () => {
     const state = useTabStore.getState();
-    if (!state.hydrated || resetting) return;
+    if (
+      !state.hydrated ||
+      resetting ||
+      !useSettingsStore.getState().persistentDataEnabled
+    )
+      return;
     const keys = [...dirty];
     const deletes = [...removed];
     dirty.clear();

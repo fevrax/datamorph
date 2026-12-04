@@ -211,9 +211,19 @@ function reportSettingsSaveError(error: unknown) {
   );
 }
 
-export async function flushSettingsStore(): Promise<void> {
+export async function flushSettingsStore({
+  throwOnError = false,
+} = {}): Promise<void> {
   clearTimeout(settingsSaveTimeout);
-  await persistSettings(useSettingsStore.getState());
+  const settings = useSettingsStore.getState();
+  await persistSettings(settings);
+  if (
+    throwOnError &&
+    JSON.stringify(getPersistedSettings(settings)) !==
+      JSON.stringify(getPersistedSettings(useSettingsStore.getState()))
+  ) {
+    throw new Error("Settings changed while saving");
+  }
 }
 
 useSettingsStore.subscribe((state) => state.locale, setLocalePreference);

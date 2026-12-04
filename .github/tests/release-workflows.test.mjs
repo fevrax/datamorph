@@ -6,7 +6,9 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { findTaggedRelease, finishDesktopRelease, sourceMarker } from '../../config/desktopReleaseGitHub.mjs';
 import test from 'node:test';
 import yaml from 'js-yaml';
 import { desktopAssetNames, validateDesktopAssets } from '../../config/desktopArtifacts.mjs';
@@ -152,4 +154,51 @@ test('Docker frontend build receives the same version and final SHA as the image
   }
   assert.match(builder, /RUN APP_VERSION=.*pnpm build/);
   assert.match(read('vite.config.ts'), /__APP_BUILD_INFO__: JSON.stringify\(readAppBuildInfo\(process.env, command\)\)/);
+});
+
+test('a failed asset upload resumes the same draft and only publishes a complete release', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'datamorph-upload-'));
+  try {
+    const paths = ['arm.dmg', 'intel.dmg', 'SHA256SUMS'].map((name) => join(directory, name));
+    for (const path of paths) writeFileSync(path, path);
+    const sha = 'a'.repeat(40);
+    const draft = { id: 42, tag_name: 'v1.2.3', draft: true, body: sourceMarker(sha) };
+    assert.equal(findTaggedRelease([draft], sha, () => false), undefined);
+    const uploaded = new Map();
+    const attempts = [];
+    let fail = true;
+    const api = {
+      assets: async (id) => {
+        assert.equal(id, draft.id);
+        return [...uploaded.values()];
+      },
+      upload: async (tag, path) => {
+        assert.equal(tag, draft.tag_name);
+        const name = basename(path);
+        attempts.push(name);
+        if (fail && name === 'intel.dmg') throw new Error('upload interrupted');
+        uploaded.set(name, {
+          name, size: readFileSync(path).length, state: 'uploaded',
+          digest: `sha256:${createHash('sha256').update(readFileSync(path)).digest('hex')}`,
+        });
+      },
+      publish: async (id) => {
+        assert.equal(id, draft.id);
+        assert.equal(uploaded.size, paths.length);
+        draft.draft = false;
+      },
+    };
+    await assert.rejects(finishDesktopRelease(api, draft, paths), /upload interrupted/);
+    assert.equal(draft.draft, true);
+    fail = false;
+    const resumed = findTaggedRelease([draft], sha, (tag) => tag === draft.tag_name);
+    assert.equal(resumed, draft);
+    await finishDesktopRelease(api, resumed, paths);
+    assert.equal(draft.draft, false);
+    assert.deepEqual(attempts, ['arm.dmg', 'intel.dmg', 'intel.dmg', 'SHA256SUMS']);
+    await finishDesktopRelease(api, draft, paths);
+    assert.equal(attempts.length, 4);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

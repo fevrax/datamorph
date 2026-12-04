@@ -96,4 +96,5 @@ jobs:
           name: desktop-${{ matrix.target }}
           path: desktop-assets/*
           if-no-files-found: error
+          overwrite: true
           compression-level: 0
