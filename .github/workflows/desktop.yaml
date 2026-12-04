@@ -30,7 +30,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          # The hosted arm64 pool failed to acquire a runner. The Intel SDK
+          # supports cross-compiling arm64, and packaging verifies the result.
+          - runner: macos-15-intel
             target: aarch64-apple-darwin
           - runner: macos-15-intel
             target: x86_64-apple-darwin
@@ -49,17 +51,21 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.sha || github.sha }}
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: '22.14.0'
           cache: pnpm
       - name: Set up Rust
         run: rustup target add "$DESKTOP_TARGET"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.target }}
       - name: Install Linux bundle dependencies
         if: runner.os == 'Linux'
         run: |
@@ -77,6 +83,7 @@ jobs:
           hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mount_dir"
           trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
           test -x "$mount_dir/Datamorph.app/Contents/MacOS/datamorph"
+          codesign --verify --strict "$mount_dir/Datamorph.app"
       - name: Build Windows and Linux installers
         if: runner.os != 'macOS'
         env:
@@ -84,7 +91,7 @@ jobs:
         run: pnpm tauri build --target "$DESKTOP_TARGET"
       - name: Collect installers
         run: node config/desktopArtifacts.mjs stage "$DESKTOP_TARGET"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: desktop-${{ matrix.target }}
           path: desktop-assets/*

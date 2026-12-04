@@ -29,10 +29,12 @@ if (actualArch !== expectedArch) {
 const staging = mkdtempSync(join(tmpdir(), "datamorph-dmg-"));
 try {
   mkdirSync(output, { recursive: true });
-  run("ditto", [
-    join(bundle, "macos/Datamorph.app"),
-    join(staging, "Datamorph.app"),
-  ]);
+  const app = join(staging, "Datamorph.app");
+  run("ditto", [join(bundle, "macos/Datamorph.app"), app]);
+  if (!process.env.APPLE_SIGNING_IDENTITY && !process.env.APPLE_CERTIFICATE) {
+    run("codesign", ["--force", "--sign", "-", app]);
+  }
+  run("codesign", ["--verify", "--strict", app]);
   symlinkSync("/Applications", join(staging, "Applications"));
   run("hdiutil", [
     "create",

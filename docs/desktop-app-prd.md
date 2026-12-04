@@ -205,7 +205,7 @@ flowchart LR
 
 | 平台 | Runner | Rust Target | 安装包 |
 |---|---|---|---|
-| macOS Apple Silicon | `macos-15` | `aarch64-apple-darwin` | DMG |
+| macOS Apple Silicon | `macos-15-intel`（交叉编译） | `aarch64-apple-darwin` | DMG |
 | macOS Intel | `macos-15-intel` | `x86_64-apple-darwin` | DMG |
 | Windows arm64 | `windows-2022` | `aarch64-pc-windows-msvc` | NSIS `.exe` |
 | Windows x64 | `windows-2022` | `x86_64-pc-windows-msvc` | NSIS `.exe` |
