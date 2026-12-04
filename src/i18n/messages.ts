@@ -716,6 +716,11 @@ export const messages = {
   等待输入: "Waiting for input",
   文档自动保存到本地: "Documents are saved locally",
   仅在当前窗口保存: "Kept in this window only",
+  "保存失败，请重试关闭窗口。": "Could not save. Try closing the window again.",
+  "保存尚未完成，请稍后重试关闭窗口。":
+    "Saving is still in progress. Try closing the window again shortly.",
+  "桌面端的自定义 API 需要网关允许应用来源的跨域请求。":
+    "Custom APIs on desktop require the gateway to allow cross-origin requests from the app.",
   "保存失败 · 请下载备份": "Save failed · Download a backup",
   "正在保存…": "Saving…",
   已保存: "Saved",

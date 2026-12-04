@@ -239,6 +239,11 @@ export function AISettings() {
           "启用或禁用不同的 AI\n        线路，点击「配置」按钮设置线路参数。站点线路需要由站点管理员启用。",
         )}
       </p>
+      {isDesktopApp && (
+        <p className="mb-3 px-4 text-[13px] text-muted-foreground">
+          {t("桌面端的自定义 API 需要网关允许应用来源的跨域请求。")}
+        </p>
+      )}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {!isDesktopApp && (
           <RouteCard
