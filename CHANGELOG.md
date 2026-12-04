@@ -1,3 +1,15 @@
+# [2.12.0](https://github.com/fevrax/datamorph/compare/v2.11.1...v2.12.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ai:** 按评审意见修复 Responses 迁移的两个问题 ([cdc6e32](https://github.com/fevrax/datamorph/commit/cdc6e327bbfed1173f7084989305c0163ddfc094))
+
+
+### Features
+
+* **ai:** 将 AI 请求迁移到 Responses API ([52c879d](https://github.com/fevrax/datamorph/commit/52c879dd51d1f96cac7af8fe1ee5f4fb6af6fb7b)), closes [#44](https://github.com/fevrax/datamorph/issues/44)
+
 ## [2.11.1](https://github.com/fevrax/datamorph/compare/v2.11.0...v2.11.1) (2026-12-04)
 
 
