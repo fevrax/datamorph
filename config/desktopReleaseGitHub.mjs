@@ -6,9 +6,10 @@ import { basename } from "node:path";
 const gh = (args) => execFileSync("gh", args, { encoding: "utf8" });
 export const sourceMarker = (sha) => `<!-- datamorph-source: ${sha} -->`;
 
-export function findTaggedRelease(releases, sha, tagExists) {
+export function findTaggedDraft(releases, sha, tagExists) {
   return releases.find(
     (release) =>
+      release.draft &&
       /^v\d+\.\d+\.\d+$/.test(release.tag_name) &&
       release.body?.startsWith(sourceMarker(sha)) &&
       tagExists(release.tag_name),

@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import semanticRelease from "semantic-release";
 import { validateDesktopAssets } from "./desktopArtifacts.mjs";
 import {
-  findTaggedRelease,
+  findTaggedDraft,
   finishDesktopRelease,
   githubRelease,
   listReleases,
@@ -23,7 +23,7 @@ function tagExists(tag) {
 
 if (process.argv[2] === "plan") {
   const sha = git("rev-parse", "HEAD");
-  const existing = findTaggedRelease(listReleases(), sha, tagExists);
+  const existing = findTaggedDraft(listReleases(), sha, tagExists);
   if (existing) {
     output(`version=${existing.tag_name.slice(1)}\nsha=${sha}\n`);
   } else {
