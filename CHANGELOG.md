@@ -1,3 +1,16 @@
+# [2.14.0](https://github.com/fevrax/datamorph/compare/v2.13.0...v2.14.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* **desktop:** center the DMG guide on a blue canvas ([7c44b24](https://github.com/fevrax/datamorph/commit/7c44b24ed6e7bf142d7c92973ece4169c5d91f7e))
+* **desktop:** extend DMG background beyond its window bounds ([6aa8b59](https://github.com/fevrax/datamorph/commit/6aa8b5915de7bb9d036fc3bc7f6ab3162b37b09c))
+
+
+### Features
+
+* **desktop:** guide macOS drag-to-install in DMG ([0b1867d](https://github.com/fevrax/datamorph/commit/0b1867d11d9819a7863ec31aa5f64b98d845e03f))
+
 # [2.13.0](https://github.com/fevrax/datamorph/compare/v2.12.0...v2.13.0) (2026-12-04)
 
 
