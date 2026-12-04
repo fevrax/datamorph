@@ -27,24 +27,48 @@ export function listReleases() {
   ).flat();
 }
 
+const draftFields = (sha, notes) => [
+  "-f",
+  `target_commitish=${sha}`,
+  "-f",
+  `body=${sourceMarker(sha)}\n\n${notes}`,
+];
+
 export function createDraft(tag, sha, notes) {
-  return JSON.parse(
-    gh([
-      "api",
-      "--method",
-      "POST",
-      "repos/{owner}/{repo}/releases",
-      "-f",
-      `tag_name=${tag}`,
-      "-f",
-      `target_commitish=${sha}`,
-      "-f",
-      `name=${tag}`,
-      "-f",
-      `body=${sourceMarker(sha)}\n\n${notes}`,
-      "-F",
-      "draft=true",
-    ]),
+  gh([
+    "api",
+    "--method",
+    "POST",
+    "repos/{owner}/{repo}/releases",
+    "-f",
+    `tag_name=${tag}`,
+    "-f",
+    `name=${tag}`,
+    "-F",
+    "draft=true",
+    ...draftFields(sha, notes),
+  ]);
+}
+
+export function updateDraft(id, sha, notes) {
+  gh([
+    "api",
+    "--method",
+    "PATCH",
+    `repos/{owner}/{repo}/releases/${id}`,
+    ...draftFields(sha, notes),
+  ]);
+}
+
+export function remoteTagExists(tag) {
+  return Boolean(
+    execFileSync(
+      "git",
+      ["ls-remote", "--tags", "--refs", "origin", `refs/tags/${tag}`],
+      {
+        encoding: "utf8",
+      },
+    ).trim(),
   );
 }
 

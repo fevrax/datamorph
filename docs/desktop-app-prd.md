@@ -216,7 +216,7 @@ macOS 复用 `pnpm package:mac` 生成 DMG，并挂载检查应用。Windows 通
 ### 5.3 版本、触发与校验
 
 - [Desktop packages](../.github/workflows/desktop.yaml) 供 PR、手动运行和正式发布共用。PR 每次相关提交触发构建，同一 PR 的新运行取消旧运行。PR 与手动运行产物从 Actions 下载。
-- 正式发布把选定的 `APP_VERSION` 和 `APP_COMMIT_SHA` 传给前端，并在 runner 工作区注入 Tauri 安装包版本。[Release 工作流](../.github/workflows/release.yaml) 汇集七个安装文件并生成 `SHA256SUMS`，在打 tag 前记录草稿与源码 SHA。上传中断后重跑会按 tag 恢复草稿，只补传缺失或校验和不匹配的文件，校验完整后公开。构建使用的源码 SHA 也传给 Docker。
+- 正式发布把选定的 `APP_VERSION` 和 `APP_COMMIT_SHA` 传给前端，并在 runner 工作区注入 Tauri 安装包版本。[Release 工作流](../.github/workflows/release.yaml) 汇集七个安装文件并生成 `SHA256SUMS`，在打 tag 前记录草稿与源码 SHA。同版本重试时，远端尚无 tag 的自动化草稿可更新为新提交及其发布说明。上传中断后重跑会按 tag 恢复草稿，只补传缺失或校验和不匹配的文件，校验完整后公开。构建使用的源码 SHA 也传给 Docker。
 - [工作流回归测试](../.github/tests/release-workflows.test.mjs) 校验五目标接线、安装文件完整性和版本或提交发生变化时的发布保护。
 - 以下自动更新相关的签名、更新载荷和 `latest.json` 属于后续交付。更新任务汇集所有目标的签名后，再上传单一 `latest.json`。
 

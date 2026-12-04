@@ -12,7 +12,7 @@ import { findTaggedDraft, finishDesktopRelease, sourceMarker } from '../../confi
 import test from 'node:test';
 import yaml from 'js-yaml';
 import { desktopAssetNames, validateDesktopAssets } from '../../config/desktopArtifacts.mjs';
-import { verifyRelease } from '../../config/verifyDesktopRelease.mjs';
+import { prepare, verifyRelease } from '../../config/verifyDesktopRelease.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -202,4 +202,49 @@ test('a failed asset upload resumes the same draft and only publishes a complete
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+
+test('a managed draft left before tagging resumes the same version after main advances', () => {
+  const tag = 'v1.2.3';
+  const oldSha = 'a'.repeat(40);
+  const newSha = 'b'.repeat(40);
+  let draft;
+  let tagged = false;
+  const api = {
+    listReleases: () => draft ? [draft] : [],
+    createDraft: (gitTag, sha, notes) => {
+      draft = { id: 42, tag_name: gitTag, draft: true };
+      api.updateDraft(42, sha, notes);
+    },
+    updateDraft: (id, sha, notes) => {
+      assert.equal(id, 42);
+      Object.assign(draft, { body: `${sourceMarker(sha)}\n\n${notes}`, target_commitish: sha });
+    },
+    remoteTagExists: (gitTag) => {
+      assert.equal(gitTag, tag);
+      return tagged;
+    },
+  };
+  const prepareSource = (sha, notes) => prepare({}, {
+    nextRelease: { gitTag: tag, notes }, env: { RELEASE_SHA: sha },
+  }, api);
+
+  prepareSource(oldSha, 'Old notes');
+  assert.equal(findTaggedDraft([draft], newSha, api.remoteTagExists), undefined);
+  prepareSource(newSha, 'New notes');
+  assert.equal(draft.id, 42);
+  assert.equal(draft.target_commitish, newSha);
+  assert.equal(draft.body, `${sourceMarker(newSha)}\n\nNew notes`);
+  tagged = true;
+  assert.equal(findTaggedDraft([draft], newSha, api.remoteTagExists), draft);
+  assert.throws(() => prepareSource(oldSha, 'Do not change tagged drafts'), /another publication/);
+  assert.equal(draft.target_commitish, newSha);
+
+  tagged = false;
+  draft.body = 'Manually created draft';
+  assert.throws(() => prepareSource(newSha, 'Do not change manual drafts'), /another publication/);
+  draft.body = sourceMarker(oldSha);
+  draft.draft = false;
+  assert.throws(() => prepareSource(newSha, 'Do not change public releases'), /another publication/);
 });
