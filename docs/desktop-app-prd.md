@@ -189,47 +189,36 @@ datamorph/
 
 ### 5.1 发布流水线拓扑（无缝接入现有 `semantic-release`）
 
-与现有 [.github/workflows/release.yaml](../.github/workflows/release.yaml) 集成，`desktop` Job 与 `docker` Job 并行触发，消费同一组 `version` 与 `sha`：
+参考 [Magpie 的发布工作流](https://github.com/yetone/magpie-releases/blob/HEAD/.github/workflows/release.yml)，矩阵任务各自生成 Actions Artifacts，发布任务接收完整产物后统一校验和发布。Datamorph 的构建和发布均在同一仓库运行。
 
 ```mermaid
 flowchart LR
-    Push["Push to main"] --> SR["release job（semantic-release）"]
-    SR -- "published == true\n(version, sha)" --> Docker["docker.yaml\n（Docker Hub 镜像）"]
-    SR -- "published == true\n(version, sha)" --> Build["desktop.yaml · build matrix"]
-
-    subgraph Matrix["5 目标并行构建矩阵"]
-        M1["macos-latest\naarch64-apple-darwin\n(.dmg + .app.tar.gz + .sig)"]
-        M2["macos-latest\nx86_64-apple-darwin\n(.dmg + .app.tar.gz + .sig)"]
-        M3["windows-latest\nx86_64-pc-windows-msvc\n(NSIS .exe + .sig)"]
-        M4["windows-latest\naarch64-pc-windows-msvc\n(NSIS .exe + .sig)"]
-        M5["ubuntu-22.04\nx86_64-unknown-linux-gnu\n(.AppImage + .sig + .deb + .rpm)"]
-    end
-
-    Build --> Matrix
-    Matrix --> Publish["publish-desktop job\n1. 下载全部 5 组产物（缺一不发）\n2. 上传安装包与签名至 Release vX.Y.Z\n3. 聚合 5 平台签名生成 latest.json 并最后原子上传"]
+    PR["PR 或手动构建"] --> Build["desktop.yaml · 五目标矩阵"]
+    Main["Push to main"] --> Plan["semantic-release · 计算版本和源码 SHA"]
+    Plan -- "有新版本" --> Build
+    Build --> Assets["Actions Artifacts"]
+    Assets -- "正式发布且七件齐全" --> Publish["生成 SHA256SUMS · 上传到草稿 · 公开 Release"]
+    Publish --> Docker["同版本与源码 SHA 构建 Docker"]
 ```
 
-### 5.2 5 目标构建矩阵明细
+### 5.2 五目标构建矩阵
 
-| 矩阵项 | Runner | Rust Target | `--bundles` | 发布产物（GitHub Release） | `latest.json` Platform Key |
-|---|---|---|---|---|---|
-| macOS Apple Silicon | `macos-latest` | `aarch64-apple-darwin` | `dmg,app` | `Datamorph_{ver}_aarch64.dmg`<br>`Datamorph_aarch64.app.tar.gz` (+ `.sig`) | `darwin-aarch64` |
-| macOS Intel | `macos-latest` | `x86_64-apple-darwin` | `dmg,app` | `Datamorph_{ver}_x64.dmg`<br>`Datamorph_x64.app.tar.gz` (+ `.sig`) | `darwin-x86_64` |
-| Windows x64 | `windows-latest` | `x86_64-pc-windows-msvc` | **`nsis`** | `Datamorph_{ver}_x64-setup.exe` (+ `.sig`) | `windows-x86_64` |
-| Windows ARM64 | `windows-latest` | `aarch64-pc-windows-msvc` | **`nsis`** | `Datamorph_{ver}_arm64-setup.exe` (+ `.sig`) | `windows-aarch64` |
-| Linux x64 | **`ubuntu-22.04`** | `x86_64-unknown-linux-gnu` | `appimage,deb,rpm` | `Datamorph_{ver}_amd64.AppImage` (+ `.sig`)<br>`Datamorph_{ver}_amd64.deb` / `.rpm` | `linux-x86_64` |
+| 平台 | Runner | Rust Target | 安装包 |
+|---|---|---|---|
+| macOS Apple Silicon | `macos-15` | `aarch64-apple-darwin` | DMG |
+| macOS Intel | `macos-15-intel` | `x86_64-apple-darwin` | DMG |
+| Windows arm64 | `windows-2022` | `aarch64-pc-windows-msvc` | NSIS `.exe` |
+| Windows x64 | `windows-2022` | `x86_64-pc-windows-msvc` | NSIS `.exe` |
+| Linux x64 | `ubuntu-22.04` | `x86_64-unknown-linux-gnu` | AppImage、DEB、RPM |
 
-> [!WARNING]
-> **三个关键 CI 防坑约束**：
-> 1. **Windows 必须显式指定 `--bundles nsis`**：Tauri v2 中 WiX/MSI 不支持 `aarch64-pc-windows-msvc`；统一用 NSIS 后，x64 与 arm64 共用同一套安装与自动更新逻辑（Tauri v2 `createUpdaterArtifacts: true` 下 NSIS `.exe` 本身即更新载荷，直接配 `.exe.sig`）。
-> 2. **Linux 必须固定 `ubuntu-22.04`**：禁止使用 `ubuntu-latest`（24.04），避免高版本 glibc 导致 AppImage 在 Ubuntu 22.04 / Debian 12 等主流发行版无法启动。
-> 3. **原子发布 `latest.json`**：绝不在矩阵各 Job 内各自覆写 `latest.json`，而是所有 5 个矩阵 Job 全部成功后，由下游 `publish-desktop` Job 汇总生成单一 `latest.json` 并最后上传，防止某平台构建失败时客户端拉到残缺清单。
+macOS 复用 `pnpm package:mac` 生成 DMG，并挂载检查应用。Windows 通过 `tauri.windows.conf.json` 固定 NSIS。Linux 使用 Ubuntu 22.04 构建以保留该发行版的兼容性。文件名采用 `Datamorph_<version>_<target>.<ext>`。
 
-### 5.3 版本注入、缓存与离线测试护栏
+### 5.3 版本、触发与校验
 
-- **版本同步**：CI 透传 `APP_VERSION=${{ inputs.version }}`、`APP_COMMIT_SHA=${{ inputs.sha }}`、`APP_BUILD_TIME` 与 `BUILD_TARGET=desktop` 给 Vite（完全复用 [appBuildInfo.ts](../config/appBuildInfo.ts)）；通过 `tauri build --config '{"version":"${{ inputs.version }}"}'` 动态注入壳版本号，无需改写仓库中的静态版本号文件。
-- **CI 加速**：配置 `Swatinem/rust-cache@v2`（`workspaces: './src-tauri -> target'`）+ pnpm store 缓存；PR 阶段仅在修改 `src-tauri/`、`src/platform/`、`package.json`、`vite.config.ts` 时触发 `desktop-ci.yaml` 干跑验证。
-- **工作流回归测试**：扩展 [.github/tests/release-workflows.test.mjs](../.github/tests/release-workflows.test.mjs)，增加对 `desktop.yaml` 接线、5 个 target 矩阵、`ubuntu-22.04` 锁定、NSIS 约束及 `inputs.sha` 传递的离线断言。
+- [Desktop packages](../.github/workflows/desktop.yaml) 供 PR、手动运行和正式发布共用。PR 每次相关提交触发构建，同一 PR 的新运行取消旧运行。PR 与手动运行产物从 Actions 下载。
+- 正式发布把选定的 `APP_VERSION` 和 `APP_COMMIT_SHA` 传给前端，并在 runner 工作区注入 Tauri 安装包版本。[Release 工作流](../.github/workflows/release.yaml) 汇集七个安装文件并生成 `SHA256SUMS`，通过 `semantic-release` 的 GitHub 插件上传到草稿后公开。构建使用的源码 SHA 也传给 Docker。
+- [工作流回归测试](../.github/tests/release-workflows.test.mjs) 校验五目标接线、安装文件完整性和版本或提交发生变化时的发布保护。
+- 以下自动更新相关的签名、更新载荷和 `latest.json` 属于后续交付。更新任务汇集所有目标的签名后，再上传单一 `latest.json`。
 
 ### 5.4 无代码签名账号下的完整策略与自动更新闭环
 

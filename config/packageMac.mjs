@@ -8,7 +8,8 @@ if (process.platform !== "darwin")
 
 const run = (command, args) =>
   execFileSync(command, args, { stdio: "inherit" });
-const target = process.argv[2] ??
+const target =
+  process.argv[2] ??
   `${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
 if (!/^(aarch64|x86_64)-apple-darwin$/.test(target))
   throw new Error(`Unsupported macOS target: ${target}`);
@@ -17,8 +18,11 @@ process.env.CARGO_TARGET_DIR = targetDir;
 run("pnpm", ["tauri", "build", "--target", target, "--bundles", "app"]);
 const bundle = join(targetDir, target, "release/bundle");
 const output = join(bundle, "dmg");
-run("lipo", ["-verify_arch", target.split("-")[0] === "aarch64" ? "arm64" : "x86_64",
-  join(bundle, "macos/Datamorph.app/Contents/MacOS/datamorph")]);
+run("lipo", [
+  "-verify_arch",
+  target.split("-")[0] === "aarch64" ? "arm64" : "x86_64",
+  join(bundle, "macos/Datamorph.app/Contents/MacOS/datamorph"),
+]);
 const staging = mkdtempSync(join(tmpdir(), "datamorph-dmg-"));
 try {
   mkdirSync(output, { recursive: true });
