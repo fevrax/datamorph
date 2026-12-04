@@ -18,6 +18,10 @@ import { useOpenAIConfigStore } from "@/store/useOpenAIConfigStore";
 import ToolboxPageTemplate from "@/layouts/toolboxPageTemplate";
 import { openAIService } from "@/services/openAIService.ts";
 import { parseJson, stringifyJson } from "@/utils/json";
+import {
+  buildJsonAIRepairPrompt,
+  exceedsAIToolPromptLimit,
+} from "@/utils/aiToolPrompts";
 
 const useToolState = createToolStateHook("jsonAIRepair");
 
@@ -107,17 +111,16 @@ export default function JsonAIRepairPage() {
     }
 
     // 构建 JSON 修复的提示
-    const promptText = [
-      "你是专业的 JSON 语法修复助手。请修复下方无效 JSON 中的语法错误（如缺失或错误引号、多余或缺失逗号、括号不匹配、非法转义、注释等）。",
-      "输出要求：仅返回修复后的完整合法 JSON 文本，不要包含任何解释、前后缀说明或多余文字。",
-      "数据保真约束：严禁编造、新增、删除或猜测任何业务字段与值，必须严格保留所有原始字段名、字段顺序、嵌套层级与数据类型；若原始数据已合法，请原样返回。",
-      "待修复的 JSON 内容：",
-      "```json",
-      originalValue,
-      "```",
-    ].join("\n");
+    const promptText = buildJsonAIRepairPrompt(originalValue);
+    const fixedTemplateText = buildJsonAIRepairPrompt("");
 
-    if (promptText.length > openAIService.maxTokens) {
+    if (
+      exceedsAIToolPromptLimit({
+        promptText,
+        fixedTemplateText,
+        maxTokens: openAIService.maxTokens,
+      })
+    ) {
       toast.error(t("内容超出限制，请缩短内容或使用其他方式描述需求。"));
       setProcessingStep("");
       setIsAiProcessing(false);

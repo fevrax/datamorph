@@ -22,6 +22,11 @@ import AIPromptOverlay, {
 } from "@/components/ai/AIPromptOverlay.tsx";
 import { useOpenAIConfigStore } from "@/store/useOpenAIConfigStore";
 import { openAIService } from "@/services/openAIService";
+import {
+  GENERATE_DB_MODEL_QUICK_PROMPT,
+  buildJsonTypeConvertPrompt,
+  exceedsAIToolPromptLimit,
+} from "@/utils/aiToolPrompts";
 
 // 支持的目标语言列表
 const TARGET_LANGUAGES = [
@@ -154,8 +159,7 @@ const quickPrompts: QuickPrompt[] = [
       return t("生成数据库模型");
     },
     icon: "solar:database-outline",
-    prompt:
-      "任务目标：根据输入的 JSON 生成规范的 MySQL 建表 DDL（CREATE TABLE）定义。要求：合理映射字段类型、长度、是否可空与 COMMENT 中文注释，嵌套对象或数组使用 JSON 字段或关联表说明，严格对应原始 JSON 字段，不随意编造无关列。",
+    prompt: GENERATE_DB_MODEL_QUICK_PROMPT,
     color: "warning",
   },
 ];
@@ -275,20 +279,24 @@ export default function JsonTypeConverterPage() {
 
     try {
       // 构建提示词
-      const promptText = [
-        "你是专业的多语言数据建模与类型生成助手，请严格根据用户需求和下方 JSON 数据生成可直接使用的类型定义代码。",
-        `用户需求：${prompt}`,
-        "输入 JSON 内容：",
-        "```json",
+      const promptText = buildJsonTypeConvertPrompt({
+        prompt,
         inputValue,
-        "```",
-        "输出格式与约束：",
-        "1. 仅返回单个带准确语言标记的 Markdown 代码块（例如 ```typescript、```go、```java 等），必须以 ```语言标记 开头并以 ``` 结尾，不要包含任何解释、开场白或其他内容。",
-        "2. 严格忠实于输入 JSON 的字段名、字段顺序、嵌套层级与数据类型，严禁编造、遗漏或擅自删改原始字段，并确保序列化标签/字段名与原始 JSON 精确对应。",
-        "3. 遵循目标语言的命名规范、导出方式与类型映射最佳实践（合理处理数组、嵌套结构与可空值，避免滥用 any），并补充简洁清晰的注释。",
-      ].join("\n");
+      });
+      const fixedTemplateText = buildJsonTypeConvertPrompt({
+        prompt: "",
+        inputValue: "",
+      });
 
-      if (promptText.length > openAIService.maxTokens) {
+      if (
+        exceedsAIToolPromptLimit({
+          promptText,
+          fixedTemplateText,
+          maxTokens: openAIService.maxTokens,
+          userPrompt: prompt,
+          builtInQuickPrompts: quickPrompts.map((item) => item.prompt),
+        })
+      ) {
         toast.error(t("内容超出限制，请缩短内容或使用其他方式描述需求。"));
         setProcessingStep("");
         setIsAiProcessing(false);
