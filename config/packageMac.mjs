@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 if (process.platform !== "darwin")
@@ -13,6 +12,12 @@ const target =
   `${process.arch === "arm64" ? "aarch64" : "x86_64"}-apple-darwin`;
 if (!/^(aarch64|x86_64)-apple-darwin$/.test(target))
   throw new Error(`Unsupported macOS target: ${target}`);
+const python = process.env.DMGBUILD_PYTHON ?? "python3";
+try {
+  execFileSync(python, ["-m", "dmgbuild", "--help"]);
+} catch (error) {
+  throw new Error("Install the DMG dependencies from config/macos/requirements.txt before packaging", { cause: error });
+}
 const targetDir = resolve("src-tauri/target");
 process.env.CARGO_TARGET_DIR = targetDir;
 run("pnpm", ["tauri", "build", "--target", target, "--bundles", "app"]);
@@ -26,27 +31,23 @@ const actualArch = execFileSync("lipo", ["-archs", executable], {
 if (actualArch !== expectedArch) {
   throw new Error(`Expected ${expectedArch} executable, got ${actualArch}`);
 }
-const staging = mkdtempSync(join(tmpdir(), "datamorph-dmg-"));
+mkdirSync(output, { recursive: true });
+const staging = mkdtempSync(join(output, ".datamorph-dmg-"));
 try {
-  mkdirSync(output, { recursive: true });
   const app = join(staging, "Datamorph.app");
   run("ditto", [join(bundle, "macos/Datamorph.app"), app]);
   if (!process.env.APPLE_SIGNING_IDENTITY && !process.env.APPLE_CERTIFICATE) {
     run("codesign", ["--force", "--sign", "-", app]);
   }
   run("codesign", ["--verify", "--strict", app]);
-  symlinkSync("/Applications", join(staging, "Applications"));
-  run("hdiutil", [
-    "create",
-    "-ov",
-    "-srcfolder",
-    staging,
-    "-volname",
-    "Datamorph",
-    "-format",
-    "UDZO",
-    join(output, "Datamorph.dmg"),
+  const image = join(staging, "Datamorph.dmg");
+  run(python, [
+    "-m", "dmgbuild",
+    "-s", "config/macos/dmg.py",
+    "-D", `app=${app}`,
+    "Datamorph", image,
   ]);
+  renameSync(image, join(output, "Datamorph.dmg"));
 } finally {
   rmSync(staging, { recursive: true, force: true });
 }

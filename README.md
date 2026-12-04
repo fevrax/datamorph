@@ -231,7 +231,15 @@ pnpm preview
 
 - 正式安装包从 [GitHub Releases](https://github.com/fevrax/datamorph/releases) 下载。选择 macOS arm64（Apple 芯片）或 x64（Intel），Windows arm64 或 x64，或 Linux x64（AppImage、DEB、RPM）。`SHA256SUMS` 可用于核对下载文件。
 - 涉及代码的 PR 提交触发 **Desktop packages**，可在对应 Actions 运行的 Artifacts 中下载评审包。维护者也可在 Actions 中选择分支并手动运行该工作流。
-- 本地 macOS 打包执行 `pnpm install --frozen-lockfile` 和 `pnpm package:mac`。指定架构可使用 `pnpm package:mac aarch64-apple-darwin` 或 `pnpm package:mac x86_64-apple-darwin`，并先用 `rustup target add` 安装对应目标。DMG 位于 `src-tauri/target/<target>/release/bundle/dmg/`。当前 macOS 包为 ad-hoc 签名、未经 Apple 公证，Windows 安装包未经 Authenticode 签名。
+- 安装 macOS 版时，打开 DMG，将 Datamorph 拖入右侧的 Applications。复制完成后，弹出 DMG，再从「应用程序」打开 Datamorph。升级时先退出旧版，复制时按 Finder 提示选择「替换」。当前 macOS 包为 ad-hoc 签名、未经 Apple 公证，Windows 安装包未经 Authenticode 签名。
+- 本地 macOS 打包需要 Python 3 和 DMG 构建依赖。在仓库根目录运行以下命令。指定架构时，先用 `rustup target add` 安装对应目标，再给 `pnpm package:mac` 传入 `aarch64-apple-darwin` 或 `x86_64-apple-darwin`。DMG 位于 `src-tauri/target/<target>/release/bundle/dmg/`。
+
+  ```bash
+  pnpm install --frozen-lockfile
+  python3 -m venv src-tauri/target/dmgbuild
+  src-tauri/target/dmgbuild/bin/python -m pip install -r config/macos/requirements.txt
+  DMGBUILD_PYTHON=src-tauri/target/dmgbuild/bin/python pnpm package:mac
+  ```
 
 发版工作流先按提交计算版本，再构建同一源码提交的五个目标。七个安装文件通过校验后上传到草稿 Release，资产上传完成后才公开，由 Docker 工作流接续构建同版本镜像。应用内自动更新另行接入签名与更新清单。
 
