@@ -401,6 +401,82 @@ test("Responses SDK: stream abort is not mistaken for successful completion", as
   assert.equal(transportSignal?.aborted, true);
 });
 
+test("Responses SDK: response.failed after partial text fails instead of completing", async () => {
+  const chunks: string[] = [];
+  const errors: Error[] = [];
+  const sse = [
+    'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"{\\"half\\": "}\n\n',
+    'event: response.failed\ndata: {"type":"response.failed","response":{"id":"resp_fail","object":"response","status":"failed","error":{"code":"server_error","message":"upstream boom"}}}\n\n',
+  ].join("");
+
+  const result = await runResponsesSDK(
+    async () =>
+      new Response(sse, {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    {
+      onChunk: (chunk) => chunks.push(chunk),
+      onComplete: () => assert.fail("failed response must not complete"),
+      onError: (error) => errors.push(error),
+    },
+  );
+
+  assert.equal(result, false);
+  assert.deepEqual(chunks, ['{"half": ']);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /upstream boom/);
+});
+
+test("Responses SDK: response.incomplete after partial text fails instead of completing", async () => {
+  const chunks: string[] = [];
+  const errors: Error[] = [];
+  const sse = [
+    'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"{\\"truncated\\":"}\n\n',
+    'event: response.incomplete\ndata: {"type":"response.incomplete","response":{"id":"resp_inc","object":"response","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}}\n\n',
+  ].join("");
+
+  const result = await runResponsesSDK(
+    async () =>
+      new Response(sse, {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    {
+      onChunk: (chunk) => chunks.push(chunk),
+      onComplete: () => assert.fail("incomplete response must not complete"),
+      onError: (error) => errors.push(error),
+    },
+  );
+
+  assert.equal(result, false);
+  assert.deepEqual(chunks, ['{"truncated":']);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /max_output_tokens/);
+});
+
+test("Responses SDK: stream ending before response.completed fails instead of completing", async () => {
+  for (const sse of [
+    'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"partial"}\n\n',
+    'event: response.created\ndata: {"type":"response.created","response":{"id":"resp_empty","status":"in_progress"}}\n\n',
+  ]) {
+    const errors: Error[] = [];
+    const result = await runResponsesSDK(
+      async () =>
+        new Response(sse, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+      {
+        onComplete: () =>
+          assert.fail("stream without response.completed must not complete"),
+        onError: (error) => errors.push(error),
+      },
+    );
+
+    assert.equal(result, false);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /完成事件/);
+  }
+});
+
 test("request slot prevents old callbacks/finally from updating a new request and cancels on cleanup", () => {
   const slot = new AIRequestSlot();
   const first = slot.start();

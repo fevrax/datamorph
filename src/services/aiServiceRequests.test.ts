@@ -9,6 +9,7 @@ test("service uses responses API, preserves model/temperature/instructions/input
   const warnings: string[] = [];
   let unavailable = false;
   let responsesUnsupportedStatus: 404 | 405 | null = null;
+  let nonStreamTerminalResponse: Record<string, unknown> | null = null;
   let hangUntilAbort = false;
   let fetchAborted = false;
 
@@ -49,12 +50,18 @@ test("service uses responses API, preserves model/temperature/instructions/input
         );
       }
 
+      if (!body.stream && nonStreamTerminalResponse) {
+        return new Response(JSON.stringify(nonStreamTerminalResponse), {
+          headers: { "content-type": "application/json" },
+        });
+      }
+
       return body.stream
         ? new Response(
             [
               'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"o"}\n\n',
               'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"k"}\n\n',
-              'event: response.completed\ndata: {"type":"response.completed","response":{"id":"resp_1","object":"response","output_text":"ok"}}\n\n',
+              'event: response.completed\ndata: {"type":"response.completed","response":{"id":"resp_1","object":"response","status":"completed","output_text":"ok"}}\n\n',
             ].join(""),
             { headers: { "content-type": "text/event-stream" } },
           )
@@ -62,6 +69,7 @@ test("service uses responses API, preserves model/temperature/instructions/input
             JSON.stringify({
               id: "resp_1",
               object: "response",
+              status: "completed",
               output: [
                 {
                   type: "message",
@@ -121,6 +129,7 @@ test("service uses responses API, preserves model/temperature/instructions/input
     assert.equal(requests[0].url, "https://private.example/v1/responses");
     assert.equal(requests[0].body.model, "instance-model");
     assert.equal(requests[0].body.temperature, 0);
+    assert.equal(requests[0].body.store, false);
     assert.equal(requests[0].body.instructions, "sys");
     assert.deepEqual(requests[0].body.input, [
       { role: "user", content: "hello" },
@@ -129,11 +138,51 @@ test("service uses responses API, preserves model/temperature/instructions/input
 
     await service.chat({ messages: [] });
     assert.equal(requests[1].body.temperature, 0.2);
+    assert.equal(requests[1].body.store, false);
+
+    // Non-streaming failed or incomplete responses must reject instead of returning choices.
+    nonStreamTerminalResponse = {
+      id: "resp_failed",
+      object: "response",
+      status: "failed",
+      error: { code: "model_error", message: "non-stream failed" },
+      output: [],
+    };
+    await assert.rejects(
+      service.chat({
+        messages: [{ role: "user", content: "x" }],
+        silent: true,
+      }),
+      /non-stream failed/,
+    );
+    nonStreamTerminalResponse = {
+      id: "resp_incomplete",
+      object: "response",
+      status: "incomplete",
+      incomplete_details: { reason: "max_output_tokens" },
+      output: [
+        {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: "partial" }],
+        },
+      ],
+    };
+    await assert.rejects(
+      service.chat({
+        messages: [{ role: "user", content: "x" }],
+        silent: true,
+      }),
+      /max_output_tokens/,
+    );
+    nonStreamTerminalResponse = null;
 
     const chunks: Array<[string, string]> = [];
     const completed: string[] = [];
     const userPrompt =
       '修复 JSON\n\n以下是用户的JSON数据:\n```json\n{"a":1,}\n```';
+
+    const streamRequestIndex = requests.length;
 
     assert.equal(
       await service.createChatCompletion(
@@ -148,12 +197,16 @@ test("service uses responses API, preserves model/temperature/instructions/input
       ),
       true,
     );
-    assert.equal(requests[2].url, "https://private.example/v1/responses");
-    assert.equal(requests[2].body.model, "instance-model");
-    assert.equal(requests[2].body.temperature, 0.2);
-    assert.equal(requests[2].body.stream, true);
-    assert.equal(requests[2].body.instructions, "JSON 助手");
-    assert.deepEqual(requests[2].body.input, [
+    assert.equal(
+      requests[streamRequestIndex].url,
+      "https://private.example/v1/responses",
+    );
+    assert.equal(requests[streamRequestIndex].body.model, "instance-model");
+    assert.equal(requests[streamRequestIndex].body.temperature, 0.2);
+    assert.equal(requests[streamRequestIndex].body.store, false);
+    assert.equal(requests[streamRequestIndex].body.stream, true);
+    assert.equal(requests[streamRequestIndex].body.instructions, "JSON 助手");
+    assert.deepEqual(requests[streamRequestIndex].body.input, [
       { role: "user", content: userPrompt },
     ]);
     assert.deepEqual(chunks, [

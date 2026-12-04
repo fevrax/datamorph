@@ -6,6 +6,7 @@ import type { EasyInputMessage } from "openai/resources/responses/responses";
 
 import {
   AIRequestLifecycle,
+  assertResponseCompleted,
   collectOpenAIStream,
   collectResponsesStream,
   collectUtoolsStream,
@@ -327,6 +328,7 @@ export class OpenAIService {
                 input,
                 ...(instructions !== undefined ? { instructions } : {}),
                 temperature,
+                store: false,
                 stream: true,
               },
               { signal: request.signal, maxRetries: 0 },
@@ -624,6 +626,7 @@ export class OpenAIService {
               input,
               ...(instructions !== undefined ? { instructions } : {}),
               temperature: temperature,
+              store: false,
               ...(options.max_tokens !== undefined
                 ? { max_output_tokens: options.max_tokens }
                 : {}),
@@ -631,6 +634,7 @@ export class OpenAIService {
             { signal: request.signal, maxRetries: 0 },
           ),
         );
+        assertResponseCompleted(rawResponse);
         const content = extractResponseOutputText(rawResponse) ?? "";
 
         response = {
