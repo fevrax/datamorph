@@ -74,6 +74,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Set installer version
         run: node config/desktopArtifacts.mjs configure
+      - name: Install DMG build dependencies
+        if: runner.os == 'macOS'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/python" -m pip install -r config/macos/requirements.txt
+          printf 'DMGBUILD_PYTHON=%s\n' "$RUNNER_TEMP/dmgbuild/bin/python" >> "$GITHUB_ENV"
       - name: Build macOS DMG
         if: runner.os == 'macOS'
         run: |
@@ -83,6 +89,9 @@ jobs:
           hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mount_dir"
           trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
           test -x "$mount_dir/Datamorph.app/Contents/MacOS/datamorph"
+          test "$(readlink "$mount_dir/Applications")" = /Applications
+          test -s "$mount_dir/.DS_Store"
+          test -s "$mount_dir/.background.tiff"
           codesign --verify --strict "$mount_dir/Datamorph.app"
       - name: Build Windows and Linux installers
         if: runner.os != 'macOS'
