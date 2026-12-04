@@ -1,3 +1,11 @@
+## [2.11.1](https://github.com/fevrax/datamorph/compare/v2.11.0...v2.11.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ai:** optimize AI prompts for JSON tools ([8b47a93](https://github.com/fevrax/datamorph/commit/8b47a93af7133384e3a0a884f8f19e8f15d6642e)), closes [#42](https://github.com/fevrax/datamorph/issues/42)
+* **ai:** 按评审意见优化 AI 提示词 ([286ba2c](https://github.com/fevrax/datamorph/commit/286ba2c7cb0e1bf68755e761ef9401e0960a266e))
+
 # [2.11.0](https://github.com/fevrax/datamorph/compare/v2.10.0...v2.11.0) (2026-12-03)
 
 
