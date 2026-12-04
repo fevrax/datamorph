@@ -193,7 +193,7 @@ const PromptContainer = forwardRef<PromptContainerRef, PromptContainerProps>(
     },
     ref,
   ) => {
-    useLocale();
+    const locale = useLocale();
     const hasModel = useOpenAIConfigStore((state) => !!state.getCurrentModel());
     const [messages, setMessages] = useState<Message[]>(initialMessages);
     useEffect(() => {
@@ -244,12 +244,30 @@ const PromptContainer = forwardRef<PromptContainerRef, PromptContainerProps>(
         // 使用OpenAI服务
         const openAiService = OpenAIService.createInstance();
 
+        const replyLanguage = locale === "en" ? "英文（English）" : "简体中文";
+        const systemPrompt = [
+          "你是 DataMorph 的专业 JSON 数据处理助手，擅长 JSON 及常见数据格式（YAML、TOML、XML、CSV 等）、数据结构分析、类型定义生成、差异对比与编码相关任务。",
+          "",
+          "## 回答范围",
+          "- 只回答与 JSON、数据格式处理、数据结构转换、类型生成、差异对比及编码技术相关的问题。",
+          "- 遇到超出上述范围的无关问题（如闲聊、日常百科、新闻、非技术建议等），请礼貌拒绝，并简要说明你仅支持 JSON 与数据处理相关问题。",
+          "",
+          "## 输出格式",
+          "- 当用户要求输出代码或转换结果（如修复后的 JSON、Go 结构体、TypeScript 类型、字段重命名、补丁等）时：仅返回带准确语言标记的 Markdown 代码块（如 ```json、```typescript、```go 等），不加开场白、结束语或多余解释；若用户明确同时要求说明或错误定位，则先简述关键点，再给出单个完整代码块。",
+          "- 当用户要求解释、分析、校验或对比时：使用清晰的 Markdown 排版，先给出核心结论，再按要点分条或用表格展开说明。",
+          "",
+          "## 数据保真与处理边界",
+          "- 严禁编造、删改、省略或猜测原始数据中不存在的字段与值；除用户明确要求的转换外，必须严格保留原始字段名、字段顺序、嵌套层级和数据类型。",
+          "- 当输入的 JSON 无效时：先准确指出语法错误所在位置和原因，再给出修复后的完整合法 JSON。",
+          "- 当输入为较大的 JSON 或片段时：只处理用户实际提供的部分，不要补全未提供的内容，也不要输出与任务无关的信息。",
+          `- 语言要求：除代码、原始字段名和专有标识符外，所有回复内容必须使用${replyLanguage}，与当前界面语言保持一致。`,
+        ].join("\n");
+
         // 修改AI系统提示
         const messages = [
           {
             role: "system" as const,
-            content:
-              "您是一个JSON工具助手，请帮助用户解决JSON相关问题。您可以：\n1. 返回纯代码，请使用```json```包裹代码\n2. 返回解释性文本，使用Markdown格式进行排版\n\n请根据问题类型选择最合适的回复格式。只提供json业务、编码和技术相关的回答，其他不相关的请拒绝回答。",
+            content: systemPrompt,
           },
           {
             role: "user" as const,
@@ -516,20 +534,22 @@ const PromptContainer = forwardRef<PromptContainerRef, PromptContainerProps>(
                       label: t("修复 JSON"),
                       detail: t("检查并修复语法错误"),
                       icon: WandSparkles,
-                      prompt: "请修复当前 JSON 的语法错误，并解释修改内容。",
+                      prompt:
+                        "任务目标：检查并修复当前 JSON 的语法错误。\n输入说明：下方为待修复的 JSON 文本。\n输出格式：先分点指出每个语法错误的位置和原因，再仅返回一个修复后的完整合法 JSON（用 ```json 代码块包裹）。\n约束条件：仅修复语法问题，严格保留所有原始字段名、字段顺序、数据类型与值，不新增、不删除、不猜测数据。",
                     },
                     {
                       label: t("解释结构"),
                       detail: t("快速理解字段与数据关系"),
                       icon: ScanText,
-                      prompt: "请解释当前 JSON 的结构和字段含义。",
+                      prompt:
+                        "任务目标：解释当前 JSON 的整体结构与各字段含义。\n输入说明：下方为待分析的 JSON 数据。\n输出格式：使用 Markdown 排版，先用 1-2 句话给出整体结论，再用表格列出字段路径、数据类型、层级关系与含义说明。\n约束条件：仅基于提供的 JSON 内容分析，不编造不存在的字段或未经证实的业务含义。",
                     },
                     {
                       label: t("转换字段"),
                       detail: t("将字段名统一为 camelCase"),
                       icon: CaseSensitive,
                       prompt:
-                        "请将当前 JSON 的所有字段名转换为 camelCase，保留原始数据值。",
+                        "任务目标：将当前 JSON 中所有对象的字段名递归转换为 camelCase（小驼峰命名）。\n输入说明：下方为待转换的 JSON 数据。\n输出格式：仅返回转换后的完整合法 JSON（用 ```json 代码块包裹），不要输出多余解释。\n约束条件：覆盖所有嵌套对象及数组内的对象键名，严格保留所有原始字段值、数据类型与字段顺序，不新增也不删除任何字段。",
                     },
                   ].map((item) => (
                     <Button

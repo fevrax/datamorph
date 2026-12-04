@@ -28,6 +28,11 @@ import AIPromptOverlay, {
 import { useOpenAIConfigStore } from "@/store/useOpenAIConfigStore";
 
 import { openAIService } from "@/services/openAIService";
+import {
+  JSON_TO_CSV_QUICK_PROMPT,
+  buildDataFormatConvertPrompt,
+  exceedsAIToolPromptLimit,
+} from "@/utils/aiToolPrompts";
 
 // 支持的数据格式
 const DATA_FORMATS = [
@@ -46,7 +51,7 @@ const quickPrompts: QuickPrompt[] = [
       return t("JSON转CSV");
     },
     icon: "material-symbols:csv-outline",
-    prompt: "请将这个JSON数据转换为CSV格式，保持结构和数据不变",
+    prompt: JSON_TO_CSV_QUICK_PROMPT,
     color: "primary",
   },
 ];
@@ -242,9 +247,30 @@ export default function DataFormatConverterPage() {
 
     try {
       // 构建提示词
-      const promptText = `${prompt}\n以下是${DATA_FORMATS.find((f) => f.value === inputFormat)?.label || inputFormat}内容：\n\`\`\`${inputFormat}\n${inputValue}\n\`\`\`\n请仅返回转换后的代码并使用\`\`\`语言标记\`\`\`包裹，不要包含任何解释或其他内容。`;
+      const inputFormatLabel =
+        DATA_FORMATS.find((f) => f.value === inputFormat)?.label || inputFormat;
+      const promptText = buildDataFormatConvertPrompt({
+        prompt,
+        inputFormat,
+        inputFormatLabel,
+        inputValue,
+      });
+      const fixedTemplateText = buildDataFormatConvertPrompt({
+        prompt: "",
+        inputFormat,
+        inputFormatLabel,
+        inputValue: "",
+      });
 
-      if (promptText.length > openAIService.maxTokens) {
+      if (
+        exceedsAIToolPromptLimit({
+          promptText,
+          fixedTemplateText,
+          maxTokens: openAIService.maxTokens,
+          userPrompt: prompt,
+          builtInQuickPrompts: quickPrompts.map((item) => item.prompt),
+        })
+      ) {
         toast.error(t("内容超出限制，请缩短内容或使用其他方式描述需求。"));
         setProcessingStep("");
         setIsAiProcessing(false);

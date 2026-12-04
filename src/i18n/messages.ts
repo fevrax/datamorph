@@ -32,9 +32,10 @@ export const messages = {
   默认模型: "Default model",
   "API 暂未返回模型，请刷新或检查 API 配置。":
     "The API returned no models. Refresh or check the API configuration.",
-  "输入您的问题...": "Enter your question...",
-  "提示: 您可以让AI为您处理关于数据修复，数据优化，模拟数据生成等问题":
-    "You can ask AI to fix data, improve it, or generate sample data.",
+  "描述你想如何处理当前 JSON，例如：修复语法错误、生成 Go/TS 类型、校验字段或转换格式…":
+    "Describe how to process the current JSON, e.g. fix syntax errors, generate Go/TS types, validate fields, or convert format…",
+  "提示：可直接点击下方快捷指令，或写明任务目标与输出格式（如仅返回代码、分点说明、保留原字段），以获得更精准的结果。":
+    "Tip: Pick a quick prompt below, or specify your goal and output format (e.g. code only, bullet points, preserve original keys) for better results.",
   "你的数据，下一步做什么？": "What would you like to do with your data?",
   "描述处理目标，让 AI 帮你理解、修复或转换数据。":
     "Describe your goal. AI can help explain, fix, or convert your data.",
