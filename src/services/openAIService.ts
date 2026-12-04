@@ -1,3 +1,4 @@
+import { siteAIProxyAvailable } from "@/platform";
 import { t } from "@/i18n";
 import { messageError } from "@/i18n/diagnostics";
 import OpenAI from "openai";
@@ -135,12 +136,7 @@ export class OpenAIService {
     // 根据不同的线路类型进行初始化
     switch (this.routeType) {
       case "default":
-        if (
-          typeof window === "undefined" ||
-          !/^https?:$/.test(window.location.protocol)
-        ) {
-          return;
-        }
+        if (!siteAIProxyAvailable()) return;
         // SDK 要求 apiKey 非空，此占位值不是凭据，且不会发送 Authorization。
         this.openai = new OpenAI({
           apiKey: "site-proxy",

@@ -15,6 +15,19 @@
    git checkout -b feature/your-feature-name
    ```
 
+### 桌面端开发
+
+安装 Rust stable 和对应系统的 [Tauri v2 开发依赖](https://v2.tauri.app/start/prerequisites/)，再运行：
+
+```bash
+pnpm tauri dev                  # 启动桌面窗口和 Vite 开发服务
+pnpm build:desktop              # 生成 dist-desktop/ 前端产物
+pnpm tauri build                # 打包当前系统的应用（macOS 生成 .app）
+pnpm package:mac                # 在 macOS 上生成当前架构的 DMG
+```
+
+`pnpm build` 生成 Web 产物 `dist/`（含 PWA）。构建 uTools 时将 `BUILD_TARGET` 设为 `utools`，运行 `pnpm build` 后使用 `dist-utools/`。
+
 ## 提交规范
 
 我们使用 [Conventional Commits](https://www.conventionalcommits.org/) 规范进行提交消息格式化，并结合 [semantic-release](https://github.com/semantic-release/semantic-release) 进行自动版本管理和发布。

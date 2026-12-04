@@ -2,7 +2,7 @@ import { errorText } from "@/i18n/diagnostics";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
 import { encodeJwtLossless, decodeJwtLossless } from "@/utils/jwtLossless";
-import { writeClipboardText } from "@/utils/clipboard";
+import { isClipboardSupported, writeClipboardText } from "@/utils/clipboard";
 import { createToolStateHook } from "@/components/workspace/ToolContext";
 import { useRef, useState } from "react";
 import {
@@ -575,7 +575,7 @@ export default function JwtParsePage() {
       return;
     }
 
-    if (navigator.clipboard || (window as any).utools) {
+    if (isClipboardSupported()) {
       writeClipboardText(jwtToken)
         .then(() => {
           setIsTokenValid(true);

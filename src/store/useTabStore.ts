@@ -1,3 +1,4 @@
+import { saveFile } from "@/platform";
 import { t } from "@/i18n";
 import type { EncodingType, EncodingOptions } from "@/utils/encodingConverter";
 import type { NamingFormat } from "@/utils/keyNamingConverter";
@@ -815,6 +816,7 @@ export async function flushTabStore(): Promise<void> {
   clearTimeout(timer);
   if (!useSettingsStore.getState().persistentDataEnabled || resetting) return;
   const state = useTabStore.getState();
+  if (!state.hydrated) return;
   const keys = [...dirty];
   const deletes = [...removed];
   dirty.clear();
@@ -975,12 +977,8 @@ useSettingsStore.subscribe((state, previous) => {
 export async function downloadRecoveryData() {
   const data: Record<string, unknown> = {};
   for (const key of await legacy.keys()) data[key] = await legacy.getItem(key);
-  const url = URL.createObjectURL(
+  saveFile(
+    "datamorph-recovery.json",
     new Blob([JSON.stringify(data)], { type: "application/json" }),
   );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "datamorph-recovery.json";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

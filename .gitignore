@@ -47,3 +47,9 @@ bun.lockb
 .env
 .env.*
 !.env.example
+
+# Tauri generated files
+/src-tauri/target/
+/src-tauri/gen/
+/dist-desktop/
+/dist-utools/

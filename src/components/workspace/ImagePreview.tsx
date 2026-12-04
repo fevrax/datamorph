@@ -1,3 +1,4 @@
+import { openExternal } from "@/platform";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
 import { useTabStore } from "@/store/useTabStore";
@@ -51,11 +52,7 @@ export function ImagePreview() {
           <Button onPress={() => void clipboard.copy(url, t("已复制图片地址"))}>
             {t("复制地址")}
           </Button>
-          <Button
-            onPress={() => window.open(url, "_blank", "noopener,noreferrer")}
-          >
-            {t("在浏览器打开")}
-          </Button>
+          <Button onPress={() => openExternal(url)}>{t("在浏览器打开")}</Button>
           <Button color="primary" onPress={() => setUrl("")}>
             {t("关闭")}
           </Button>

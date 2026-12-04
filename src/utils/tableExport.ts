@@ -1,3 +1,4 @@
+import { saveFile } from "@/platform";
 import { messageError } from "@/i18n/diagnostics";
 import { isLosslessNumber } from "lossless-json";
 
@@ -301,16 +302,5 @@ export function downloadTableExport(
       : new Blob([content], {
           type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = `data.${format}`;
-  try {
-    document.body.appendChild(link);
-    link.click();
-  } finally {
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  saveFile(`data.${format}`, blob);
 }

@@ -1,3 +1,4 @@
+import { saveFile } from "@/platform";
 import { errorDetails, errorText, type ErrorDetails } from "@/i18n/diagnostics";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
@@ -393,14 +394,10 @@ export default function MonacoDataEditor({
   formatRef.current = format;
   const download = () => {
     const text = editor.current?.getValue() || "";
-    const url = URL.createObjectURL(
+    saveFile(
+      documentDownloadName(tabTitle, currentLanguage, filename),
       new Blob([text], { type: "text/plain;charset=utf-8" }),
     );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = documentDownloadName(tabTitle, currentLanguage, filename);
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
     return true;
   };
   function openAI() {

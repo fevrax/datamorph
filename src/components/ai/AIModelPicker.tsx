@@ -1,3 +1,4 @@
+import { isDesktopApp } from "@/platform";
 import { errorText } from "@/i18n/diagnostics";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
@@ -42,7 +43,7 @@ export default function AIModelPicker({
   const [refresh, setRefresh] = useState(0);
   const hasUtools = typeof window !== "undefined" && "utools" in window;
   const routes: AIRouteType[] = [
-    "default",
+    ...(isDesktopApp ? [] : ["default" as const]),
     "custom",
     "ssooai",
     ...(hasUtools ? ["utools" as const] : []),
@@ -65,11 +66,14 @@ export default function AIModelPicker({
     const state = useOpenAIConfigStore.getState();
     if (
       state.routeType !== "default" &&
+      !(isDesktopApp && state.routeType === "custom") &&
       (!state.routeEnabled[state.routeType] ||
         (state.routeType === "utools" && !hasUtools))
     ) {
       state.updateConfig(
-        getAISelection(state, "default") || { routeType: "default" },
+        getAISelection(state, isDesktopApp ? "custom" : "default") || {
+          routeType: isDesktopApp ? "custom" : "default",
+        },
       );
     }
   }, [config.routeType, config.routeEnabled, hasUtools]);

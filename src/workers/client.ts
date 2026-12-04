@@ -29,7 +29,8 @@ export const getPendingScopes = () => [...pending.keys(), ...external.keys()];
 function notifyTasks() {
   subscribers.forEach((callback) => callback());
 }
-const idle: Record<string, Worker[]> = {
+type IdleWorker = { worker: Worker; timer: ReturnType<typeof setTimeout> };
+const idle: Record<string, IdleWorker[]> = {
   document: [],
   conversion: [],
   format: [],
@@ -68,8 +69,10 @@ export function runJsonTask(
             )
           ? "conversion"
           : "document";
+    const pooled = idle[kind].pop();
+    if (pooled) clearTimeout(pooled.timer);
     const worker =
-      idle[kind].pop() ||
+      pooled?.worker ||
       (kind === "format"
         ? new Worker(new URL("./format.worker.ts", import.meta.url), {
             type: "module",
@@ -87,8 +90,17 @@ export function runJsonTask(
     const cleanup = (reuse = true) => {
       worker.onmessage = null;
       worker.onerror = null;
-      if (reuse && idle[kind].length < 2) idle[kind].push(worker);
-      else worker.terminate();
+      if (reuse && idle[kind].length < 2) {
+        const pool = idle[kind];
+        const entry: IdleWorker = {
+          worker,
+          timer: setTimeout(() => {
+            pool.splice(pool.indexOf(entry), 1);
+            worker.terminate();
+          }, 60_000),
+        };
+        pool.push(entry);
+      } else worker.terminate();
       if (pending.get(scope)?.worker === worker) pending.delete(scope);
       notifyTasks();
     };

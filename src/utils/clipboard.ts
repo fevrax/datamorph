@@ -1,3 +1,4 @@
+import { buildTarget, getUtoolsHost } from "@/platform";
 import { t } from "@/i18n";
 /**
  * 剪贴板工具函数
@@ -6,17 +7,13 @@ import { t } from "@/i18n";
 
 import toast from "./toast";
 
-type HostClipboard = {
-  copyText?: (text: string) => void;
-  readText?: () => string;
-};
-function hostClipboard(): HostClipboard | undefined {
-  return (window as Window & { utools?: HostClipboard }).utools;
-}
-
 /** Use the host clipboard when embedded; retain browser permission semantics. */
 export async function writeClipboardText(text: string): Promise<void> {
-  const host = hostClipboard();
+  if (buildTarget === "desktop") {
+    const clipboard = await import("@tauri-apps/plugin-clipboard-manager");
+    return clipboard.writeText(text);
+  }
+  const host = getUtoolsHost();
   if (host?.copyText) {
     host.copyText(text);
     return;
@@ -24,7 +21,11 @@ export async function writeClipboardText(text: string): Promise<void> {
   await navigator.clipboard.writeText(text);
 }
 export async function readClipboardText(): Promise<string> {
-  const host = hostClipboard();
+  if (buildTarget === "desktop") {
+    const clipboard = await import("@tauri-apps/plugin-clipboard-manager");
+    return clipboard.readText();
+  }
+  const host = getUtoolsHost();
   if (host?.readText) return host.readText();
   return navigator.clipboard.readText();
 }
@@ -157,7 +158,8 @@ export async function copyToClipboard(
   // 方法1: 尝试使用现代的Navigator Clipboard API
   try {
     if (
-      hostClipboard()?.copyText ||
+      buildTarget === "desktop" ||
+      getUtoolsHost()?.copyText ||
       (navigator.clipboard && window.isSecureContext)
     ) {
       await writeClipboardText(text);
@@ -186,7 +188,8 @@ export async function readFromClipboard(
   // 方案1: 使用现代的Navigator Clipboard API
   try {
     if (
-      hostClipboard()?.readText ||
+      buildTarget === "desktop" ||
+      getUtoolsHost()?.readText ||
       (navigator.clipboard && window.isSecureContext)
     ) {
       const text = await readClipboardText();
@@ -210,7 +213,8 @@ export async function readFromClipboard(
  */
 export function isClipboardSupported(): boolean {
   return !!(
-    hostClipboard()?.copyText ||
+    buildTarget === "desktop" ||
+    getUtoolsHost()?.copyText ||
     (navigator.clipboard && window.isSecureContext)
   );
 }

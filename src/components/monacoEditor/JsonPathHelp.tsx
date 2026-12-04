@@ -1,3 +1,4 @@
+import ExternalLink from "@/components/ExternalLink";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
 import { useState } from "react";
@@ -104,15 +105,13 @@ export default function JsonPathHelp({
 
           <div className="flex items-center justify-between border-t px-4 py-3 text-xs text-muted-foreground">
             <span>RFC 9535</span>
-            <a
+            <ExternalLink
               className="inline-flex items-center gap-1 text-primary hover:underline"
               href="https://www.rfc-editor.org/rfc/rfc9535.html"
-              target="_blank"
-              rel="noopener noreferrer"
             >
               {t("标准文档")}
               <ArrowUpRight className="size-3.5" />
-            </a>
+            </ExternalLink>
           </div>
         </Popover.Content>
       </Popover.Portal>

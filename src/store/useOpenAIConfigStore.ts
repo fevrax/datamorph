@@ -1,3 +1,4 @@
+import { isDesktopApp } from "@/platform";
 import { t } from "@/i18n";
 import { messageError } from "@/i18n/diagnostics";
 import { create } from "zustand";
@@ -64,7 +65,7 @@ export interface OpenAIConfig {
   };
 }
 const defaultOpenAIConfig: OpenAIConfig = {
-  routeType: "default",
+  routeType: isDesktopApp ? "custom" : "default",
   defaultRoute: {
     model: "",
     temperature: 0.7,
@@ -267,7 +268,10 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
                 // 确保只更新有效字段，而不是完全覆盖
                 set((state) => ({
                   ...state,
-                  routeType: serializableConfig.routeType || state.routeType,
+                  routeType:
+                    isDesktopApp && serializableConfig.routeType === "default"
+                      ? "custom"
+                      : serializableConfig.routeType || state.routeType,
                   defaultRoute:
                     serializableConfig.defaultRoute || state.defaultRoute,
                   utoolsRoute:
@@ -294,6 +298,11 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
           fetchCustomModels: () => get().fetchModels("custom"),
 
           fetchModels: async (route) => {
+            if (route === "default" && isDesktopApp) {
+              throw messageError(
+                "站点 AI 线路不可用，请配置私有API或联系站点管理员",
+              );
+            }
             const key = AI_ROUTE_CONFIG_KEYS[route];
             const listKey = AI_ROUTE_MODEL_KEYS[route];
             const initial = get()[key];

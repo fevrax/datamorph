@@ -1,3 +1,4 @@
+import { isDesktopApp } from "@/platform";
 import { errorText } from "@/i18n/diagnostics";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
@@ -239,14 +240,16 @@ export function AISettings() {
         )}
       </p>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <RouteCard
-          isSelected
-          showConfigure
-          description={t("使用站点提供的 AI 服务；不可用时可配置私有API")}
-          routeType="default"
-          onConfigure={() => handleConfigureRoute("default")}
-          onToggle={() => {}}
-        />
+        {!isDesktopApp && (
+          <RouteCard
+            isSelected
+            showConfigure
+            description={t("使用站点提供的 AI 服务；不可用时可配置私有API")}
+            routeType="default"
+            onConfigure={() => handleConfigureRoute("default")}
+            onToggle={() => {}}
+          />
+        )}
         <RouteCard
           available
           showConfigure

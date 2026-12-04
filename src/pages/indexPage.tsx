@@ -1,3 +1,4 @@
+import { saveFile } from "@/platform";
 import { errorText } from "@/i18n/diagnostics";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
@@ -101,14 +102,7 @@ const Loading = () => (
   </div>
 );
 export function downloadText(content: string, title: string) {
-  const url = URL.createObjectURL(
-    new Blob([content], { type: "text/plain;charset=utf-8" }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = title;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveFile(title, new Blob([content], { type: "text/plain;charset=utf-8" }));
 }
 function ToolResultActions({ tabKey }: { tabKey: string }) {
   useLocale();
