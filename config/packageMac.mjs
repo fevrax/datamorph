@@ -18,11 +18,14 @@ process.env.CARGO_TARGET_DIR = targetDir;
 run("pnpm", ["tauri", "build", "--target", target, "--bundles", "app"]);
 const bundle = join(targetDir, target, "release/bundle");
 const output = join(bundle, "dmg");
-run("lipo", [
-  "-verify_arch",
-  target.split("-")[0] === "aarch64" ? "arm64" : "x86_64",
-  join(bundle, "macos/Datamorph.app/Contents/MacOS/datamorph"),
-]);
+const executable = join(bundle, "macos/Datamorph.app/Contents/MacOS/datamorph");
+const expectedArch = target.startsWith("aarch64") ? "arm64" : "x86_64";
+const actualArch = execFileSync("lipo", ["-archs", executable], {
+  encoding: "utf8",
+}).trim();
+if (actualArch !== expectedArch) {
+  throw new Error(`Expected ${expectedArch} executable, got ${actualArch}`);
+}
 const staging = mkdtempSync(join(tmpdir(), "datamorph-dmg-"));
 try {
   mkdirSync(output, { recursive: true });
