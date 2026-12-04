@@ -203,6 +203,175 @@ interface AIStream
   controller: AbortController;
 }
 
+export interface ResponsesOutputLike {
+  status?: string | null;
+  error?: { message?: string | null; code?: string | null } | null;
+  incomplete_details?: { reason?: string | null } | null;
+  output_text?: string | null;
+  output?: Array<{
+    type?: string;
+    content?: Array<{
+      type?: string;
+      text?: string;
+    }>;
+  }>;
+}
+
+export function assertResponseCompleted(
+  response?: ResponsesOutputLike | null,
+): void {
+  if (!response) return;
+
+  const errorMessage =
+    typeof response.error?.message === "string" && response.error.message.trim()
+      ? response.error.message.trim()
+      : null;
+
+  if (response.status === "failed" || errorMessage) {
+    const code =
+      typeof response.error?.code === "string" && response.error.code.trim()
+        ? response.error.code.trim()
+        : null;
+
+    throw new Error(
+      errorMessage ?? (code ? `AI 响应失败 (${code})` : "AI 响应失败"),
+    );
+  }
+
+  if (response.status === "incomplete") {
+    const reason =
+      typeof response.incomplete_details?.reason === "string" &&
+      response.incomplete_details.reason.trim()
+        ? response.incomplete_details.reason.trim()
+        : null;
+
+    throw new Error(reason ? `AI 响应不完整 (${reason})` : "AI 响应不完整");
+  }
+
+  if (response.status && response.status !== "completed") {
+    throw new Error(`AI 响应未完成 (${response.status})`);
+  }
+}
+
+export function extractResponseOutputText(
+  response?: ResponsesOutputLike | null,
+): string | undefined {
+  if (!response) return undefined;
+  if (
+    typeof response.output_text === "string" &&
+    response.output_text.length > 0
+  ) {
+    return response.output_text;
+  }
+  if (Array.isArray(response.output)) {
+    const texts: string[] = [];
+    let foundOutputText = false;
+
+    for (const item of response.output) {
+      if (item.type !== "message" || !Array.isArray(item.content)) continue;
+      for (const content of item.content) {
+        if (
+          content.type === "output_text" &&
+          typeof content.text === "string"
+        ) {
+          foundOutputText = true;
+          texts.push(content.text);
+        }
+      }
+    }
+    if (foundOutputText) return texts.join("");
+  }
+  if (typeof response.output_text === "string") {
+    return response.output_text;
+  }
+
+  return undefined;
+}
+
+interface ResponsesStreamEventLike {
+  type?: string;
+  delta?: unknown;
+  response?: unknown;
+  message?: unknown;
+  code?: unknown;
+}
+
+interface ResponsesStream extends AsyncIterable<ResponsesStreamEventLike> {
+  controller: AbortController;
+}
+
+export async function collectResponsesStream(
+  request: AIRequestLifecycle,
+  callbacks: AICompletionCallbacks,
+  create: () => PromiseLike<ResponsesStream>,
+): Promise<string> {
+  request.check();
+  const stream = await request.wait(
+    Promise.resolve(create()).then((stream) => {
+      request.onAbort(() => stream.controller.abort());
+
+      return stream;
+    }),
+  );
+
+  callbacks.onProcessing?.("AI 正在接收数据...");
+  let accumulated = "";
+  let completed = false;
+  let completedText: string | undefined;
+
+  for await (const event of stream) {
+    request.check();
+    if (event.type === "response.output_text.delta") {
+      const delta = typeof event.delta === "string" ? event.delta : "";
+
+      if (delta) {
+        accumulated += delta;
+        callbacks.onChunk?.(delta, accumulated);
+      }
+    } else if (event.type === "response.completed") {
+      const response = event.response as ResponsesOutputLike | null | undefined;
+
+      assertResponseCompleted(response);
+      completed = true;
+      const extracted = extractResponseOutputText(response);
+
+      if (extracted !== undefined) {
+        completedText = extracted;
+      }
+    } else if (event.type === "response.failed") {
+      const response = event.response as ResponsesOutputLike | null | undefined;
+
+      assertResponseCompleted({ ...response, status: "failed" });
+    } else if (event.type === "response.incomplete") {
+      const response = event.response as ResponsesOutputLike | null | undefined;
+
+      assertResponseCompleted({ ...response, status: "incomplete" });
+    } else if (event.type === "error") {
+      const message =
+        typeof event.message === "string" && event.message.trim()
+          ? event.message.trim()
+          : null;
+      const code =
+        typeof event.code === "string" && event.code.trim()
+          ? event.code.trim()
+          : null;
+
+      throw new Error(
+        message ?? (code ? `AI 响应失败 (${code})` : "AI 响应失败"),
+      );
+    }
+  }
+  request.check();
+
+  if (!completed) {
+    throw new Error("AI 响应流提前结束，未收到完成事件");
+  }
+
+  return completedText && completedText.length > 0
+    ? completedText
+    : accumulated || completedText || "";
+}
+
 export async function collectOpenAIStream(
   request: AIRequestLifecycle,
   callbacks: AICompletionCallbacks,

@@ -34,7 +34,7 @@ test("unconfigured site fails closed and replaces an old key on restart", () => 
   });
 });
 
-test("only chat and models are proxied with server credentials and limits", () => {
+test("only responses, chat and models are proxied with server credentials and limits", () => {
   withConfig((path, env) => {
     execFileSync("sh", [script], {
       env: {
@@ -45,15 +45,18 @@ test("only chat and models are proxied with server credentials and limits", () =
       },
     });
     const config = readFileSync(path, "utf8");
-    assert.equal((config.match(/proxy_pass /g) || []).length, 2);
+    assert.equal((config.match(/proxy_pass /g) || []).length, 3);
+    assert.match(config, /location = \/api\/ai\/v1\/responses \{/);
+    assert.match(config, /https:\/\/example\.com\/v2\/responses;/);
     assert.match(config, /https:\/\/example\.com\/v2\/chat\/completions;/);
     assert.match(config, /https:\/\/example\.com\/v2\/models;/);
     assert.match(
       config,
       /proxy_set_header Authorization "Bearer test-only-key";/,
     );
-    assert.match(config, /limit_req zone=ai_requests/);
+    assert.match(config, /limit_req zone=ai_requests burst=3 nodelay;/);
     assert.match(config, /limit_conn ai_connections 2/);
+    assert.match(config, /client_max_body_size 1m;/);
     assert.match(config, /proxy_ssl_verify on/);
     assert.match(config, /proxy_ssl_verify_depth 5/);
     assert.match(config, /proxy_buffering off/);
@@ -78,6 +81,7 @@ test("configured models replace only the model-list proxy", () => {
     const modelsLocation = config.slice(
       config.indexOf("location = /api/ai/v1/models"),
     );
+    assert.match(config, /proxy_pass https:\/\/example\.com\/v1\/responses;/);
     assert.match(
       config,
       /proxy_pass https:\/\/example\.com\/v1\/chat\/completions;/,

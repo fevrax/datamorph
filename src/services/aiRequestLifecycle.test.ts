@@ -7,6 +7,7 @@ import {
   AIRequestSlot,
   createAIRequestId,
   collectOpenAIStream,
+  collectResponsesStream,
   collectUtoolsStream,
   runAICompletion,
   type AICompletionCallbacks,
@@ -281,6 +282,199 @@ test("successful legacy two-argument callbacks complete once and release deadlin
   );
   assert.deepEqual(output, ["ok"]);
   assert.equal(aborted, 0);
+});
+
+function runResponsesSDK(
+  fetch: typeof globalThis.fetch,
+  callbacks: AICompletionCallbacks,
+  options: AIRequestOptions = {},
+) {
+  const client = new OpenAI({ apiKey: "mock-only", fetch, maxRetries: 0 });
+
+  return runAICompletion(
+    (request, guarded) =>
+      collectResponsesStream(request, guarded, () =>
+        client.responses.create(
+          { model: "mock", input: [], stream: true },
+          { signal: request.signal },
+        ),
+      ),
+    callbacks,
+    options,
+  );
+}
+
+test("Responses SDK: accumulates output_text deltas, ignores non-text events, and uses completed output_text", async () => {
+  const chunks: Array<[string, string]> = [];
+  const completed: string[] = [];
+  const sse = [
+    'event: response.created\ndata: {"type":"response.created","response":{"id":"resp_1"}}\n\n',
+    'event: response.reasoning_summary_text.delta\ndata: {"type":"response.reasoning_summary_text.delta","delta":"thinking..."}\n\n',
+    'event: response.function_call_arguments.delta\ndata: {"type":"response.function_call_arguments.delta","delta":"{\\"arg\\":1}"}\n\n',
+    'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"{\\"ok\\": "}\n\n',
+    'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"true}"}\n\n',
+    'event: response.completed\ndata: {"type":"response.completed","response":{"id":"resp_1","object":"response","output_text":"{\\"ok\\": true, \\"final\\": true}"}}\n\n',
+  ].join("");
+
+  const result = await runResponsesSDK(
+    async () =>
+      new Response(sse, {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    {
+      onChunk: (chunk, accumulated) => chunks.push([chunk, accumulated]),
+      onComplete: (final) => completed.push(final),
+      onError: (error) => assert.fail(`unexpected error: ${error.message}`),
+    },
+  );
+
+  assert.equal(result, true);
+  assert.deepEqual(chunks, [
+    ['{"ok": ', '{"ok": '],
+    ["true}", '{"ok": true}'],
+  ]);
+  assert.deepEqual(completed, ['{"ok": true, "final": true}']);
+});
+
+test("Responses SDK: extracts completed text from response.output when output_text is omitted", async () => {
+  const completed: string[] = [];
+  const sse = [
+    'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"draft"}\n\n',
+    'event: response.completed\ndata: {"type":"response.completed","response":{"id":"resp_2","object":"response","output":[{"type":"reasoning","summary":[]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{\\"fixed\\":true}"}]}]}}\n\n',
+  ].join("");
+
+  const result = await runResponsesSDK(
+    async () =>
+      new Response(sse, {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    {
+      onComplete: (final) => completed.push(final),
+      onError: (error) => assert.fail(`unexpected error: ${error.message}`),
+    },
+  );
+
+  assert.equal(result, true);
+  assert.deepEqual(completed, ['{"fixed":true}']);
+});
+
+test("Responses SDK: stream abort is not mistaken for successful completion", async () => {
+  const controller = new AbortController();
+  const chunks: string[] = [];
+  let transportSignal: AbortSignal | undefined;
+  let complete = 0;
+
+  const result = await runResponsesSDK(
+    async (_url, init) => {
+      transportSignal = init!.signal!;
+
+      return new Response(
+        new ReadableStream({
+          start(stream) {
+            stream.enqueue(
+              new TextEncoder().encode(
+                'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"partial"}\n\n',
+              ),
+            );
+            transportSignal!.addEventListener("abort", () =>
+              stream.error(new DOMException("cancel", "AbortError")),
+            );
+          },
+        }),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+    {
+      onChunk: (chunk) => {
+        chunks.push(chunk);
+        controller.abort();
+      },
+      onComplete: () => complete++,
+      onError: () => assert.fail("cancel is silent"),
+    },
+    { signal: controller.signal },
+  );
+
+  assert.equal(result, false);
+  assert.deepEqual(chunks, ["partial"]);
+  assert.equal(complete, 0);
+  assert.equal(transportSignal?.aborted, true);
+});
+
+test("Responses SDK: response.failed after partial text fails instead of completing", async () => {
+  const chunks: string[] = [];
+  const errors: Error[] = [];
+  const sse = [
+    'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"{\\"half\\": "}\n\n',
+    'event: response.failed\ndata: {"type":"response.failed","response":{"id":"resp_fail","object":"response","status":"failed","error":{"code":"server_error","message":"upstream boom"}}}\n\n',
+  ].join("");
+
+  const result = await runResponsesSDK(
+    async () =>
+      new Response(sse, {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    {
+      onChunk: (chunk) => chunks.push(chunk),
+      onComplete: () => assert.fail("failed response must not complete"),
+      onError: (error) => errors.push(error),
+    },
+  );
+
+  assert.equal(result, false);
+  assert.deepEqual(chunks, ['{"half": ']);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /upstream boom/);
+});
+
+test("Responses SDK: response.incomplete after partial text fails instead of completing", async () => {
+  const chunks: string[] = [];
+  const errors: Error[] = [];
+  const sse = [
+    'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"{\\"truncated\\":"}\n\n',
+    'event: response.incomplete\ndata: {"type":"response.incomplete","response":{"id":"resp_inc","object":"response","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}}\n\n',
+  ].join("");
+
+  const result = await runResponsesSDK(
+    async () =>
+      new Response(sse, {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    {
+      onChunk: (chunk) => chunks.push(chunk),
+      onComplete: () => assert.fail("incomplete response must not complete"),
+      onError: (error) => errors.push(error),
+    },
+  );
+
+  assert.equal(result, false);
+  assert.deepEqual(chunks, ['{"truncated":']);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /max_output_tokens/);
+});
+
+test("Responses SDK: stream ending before response.completed fails instead of completing", async () => {
+  for (const sse of [
+    'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"partial"}\n\n',
+    'event: response.created\ndata: {"type":"response.created","response":{"id":"resp_empty","status":"in_progress"}}\n\n',
+  ]) {
+    const errors: Error[] = [];
+    const result = await runResponsesSDK(
+      async () =>
+        new Response(sse, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+      {
+        onComplete: () =>
+          assert.fail("stream without response.completed must not complete"),
+        onError: (error) => errors.push(error),
+      },
+    );
+
+    assert.equal(result, false);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /完成事件/);
+  }
 });
 
 test("request slot prevents old callbacks/finally from updating a new request and cancels on cleanup", () => {

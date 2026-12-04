@@ -22,7 +22,17 @@ test("site route sends no browser credential and only uses the current origin", 
       JSON.stringify(
         String(input).endsWith("/models")
           ? { data: [{ id: "api-model" }] }
-          : { choices: [{ message: { content: "ok" } }] },
+          : {
+              id: "resp_test",
+              object: "response",
+              output: [
+                {
+                  type: "message",
+                  role: "assistant",
+                  content: [{ type: "output_text", text: "ok" }],
+                },
+              ],
+            },
       ),
       {
         headers: { "content-type": "application/json" },
@@ -49,7 +59,7 @@ test("site route sends no browser credential and only uses the current origin", 
     assert.deepEqual(requests, [
       { url: "/api/ai/v1/models", authorization: null },
       {
-        url: "https://datamorph.example/api/ai/v1/chat/completions",
+        url: "https://datamorph.example/api/ai/v1/responses",
         authorization: null,
       },
     ]);
@@ -66,7 +76,7 @@ test("site route sends no browser credential and only uses the current origin", 
     service.updateConfig({ routeType: "custom", model: "test" });
     await service.chat({ model: "test", messages: [] });
     assert.deepEqual(requests[2], {
-      url: "https://private.example/v1/chat/completions",
+      url: "https://private.example/v1/responses",
       authorization: "Bearer user-test-key",
     });
 

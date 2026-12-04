@@ -44,8 +44,8 @@ export function siteAIProxy(env: Record<string, string>): Plugin {
         proxy: configured
           ? {
               [modelsResponse
-                ? "^/api/ai/v1/chat/completions$"
-                : "^/api/ai/v1/(models|chat/completions)$"]: {
+                ? "^/api/ai/v1/(responses|chat/completions)$"
+                : "^/api/ai/v1/(models|responses|chat/completions)$"]: {
                 target: baseURL,
                 changeOrigin: true,
                 secure: true,
@@ -83,7 +83,8 @@ export function siteAIProxy(env: Record<string, string>): Plugin {
         const method =
           request.url === "/api/ai/v1/models"
             ? "GET"
-            : request.url === "/api/ai/v1/chat/completions"
+            : request.url === "/api/ai/v1/responses" ||
+                request.url === "/api/ai/v1/chat/completions"
               ? "POST"
               : null;
         if (!method) return fail(404, "接口不存在");

@@ -69,8 +69,8 @@ if ! models_response=$(LC_ALL=C awk 'BEGIN {
   exit 1
 fi
 
-# Only expose the two API operations used by the UI, not a general proxy.
-for endpoint in chat/completions models; do
+# Only expose the API operations used by the UI, not a general proxy.
+for endpoint in responses chat/completions models; do
   if [ "$endpoint" = models ]; then
     allowed_method=GET
   else
