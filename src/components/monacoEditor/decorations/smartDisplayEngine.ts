@@ -48,6 +48,7 @@ export function attachSmartDisplay(
   let worker: Worker | undefined;
   let model = editor.getModel();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let viewId = 0,
     requestId = 0;
   let disposed = false;
@@ -64,11 +65,23 @@ export function attachSmartDisplay(
   };
   const stop = () => {
     clearTimeout(timer);
+    clearTimeout(idleTimer);
     worker?.terminate();
     worker = undefined;
     invalidate();
   };
-  const post = (request: SmartRequest) => worker?.postMessage(request);
+  const refreshIdleTimer = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (pending.size > 0) return;
+      worker?.terminate();
+      worker = undefined;
+    }, 60_000);
+  };
+  const post = (request: SmartRequest) => {
+    worker?.postMessage(request);
+    refreshIdleTimer();
+  };
   const isCollapsed = (line: number) =>
     !!model &&
     line < model.getLineCount() &&
@@ -154,6 +167,7 @@ export function attachSmartDisplay(
         hints: SmartHint[];
       }>,
     ) => {
+      refreshIdleTimer();
       const response = event.data;
       if (disposed || !model || response.version !== model.getVersionId())
         return;
@@ -281,6 +295,7 @@ export function attachSmartDisplay(
         const subscription = cancellation.onCancellationRequested(() => {
           pending.get(id)?.(null);
           pending.delete(id);
+          refreshIdleTimer();
         });
         pending.set(id, (value) => {
           subscription.dispose();

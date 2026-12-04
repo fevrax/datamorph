@@ -19,6 +19,7 @@ dist-ssr
 docs/*
 !docs/redesign/
 !docs/jsonpath.md
+!docs/desktop-app-prd.md
 
 # Editor directories and files
 .vscode/*
@@ -46,3 +47,9 @@ bun.lockb
 .env
 .env.*
 !.env.example
+
+# Tauri generated files
+/src-tauri/target/
+/src-tauri/gen/
+/dist-desktop/
+/dist-utools/

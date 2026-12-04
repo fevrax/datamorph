@@ -1,3 +1,4 @@
+import { openExternal } from "@/platform";
 import { t } from "@/i18n";
 import * as monaco from "monaco-editor";
 import { attachSmartDisplay, detachSmartDisplay } from "./smartDisplayEngine";
@@ -248,7 +249,7 @@ export function registerDecoderProviders() {
     "datamorph.openLink",
     (_accessor, value: string) => {
       if (typeof value === "string" && /^https?:\/\//i.test(value))
-        window.open(value, "_blank", "noopener,noreferrer");
+        openExternal(value);
     },
   );
   monaco.editor.registerCommand(

@@ -1,7 +1,7 @@
 import { errorText } from "@/i18n/diagnostics";
 import { t, type StaticMessage } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
-import { writeClipboardText } from "@/utils/clipboard";
+import { isClipboardSupported, writeClipboardText } from "@/utils/clipboard";
 import { useToolAI } from "@/components/workspace/useToolAI";
 import { useBackgroundTask } from "@/components/workspace/useBackgroundTask";
 import { createToolStateHook } from "@/components/workspace/ToolContext";
@@ -165,7 +165,7 @@ export default function DataFormatConverterPage() {
       return;
     }
 
-    if (navigator.clipboard || (window as any).utools) {
+    if (isClipboardSupported()) {
       writeClipboardText(outputValue)
         .then(() => toast.success(t("已复制到剪贴板")))
         .catch(() => toast.error(t("复制失败")));
@@ -181,7 +181,7 @@ export default function DataFormatConverterPage() {
 
       return;
     }
-    if (navigator.clipboard || (window as any).utools) {
+    if (isClipboardSupported()) {
       writeClipboardText(inputValue)
         .then(() => toast.success(t("已复制到剪贴板")))
         .catch(() => toast.error(t("复制失败")));

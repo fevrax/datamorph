@@ -6,14 +6,10 @@ import { RefreshCw, WifiOff, X } from "lucide-react";
 import { useRegisterSW } from "virtual:pwa-register/react";
 
 import toast from "@/utils/toast";
-import { flushTabStore } from "@/store/useTabStore";
-import { flushSettingsStore } from "@/store/useSettingsStore";
+import { flushAllStores } from "@/store/flushAllStores";
 
 const UPDATE_CHECK_INTERVAL = 30 * 60 * 1000;
 const UPDATE_REMINDER_DELAY = 30 * 60 * 1000;
-
-const persistAppState = () =>
-  Promise.all([flushTabStore(), flushSettingsStore()]);
 
 export const PWAUpdateManager: React.FC = () => {
   useLocale();
@@ -24,7 +20,7 @@ export const PWAUpdateManager: React.FC = () => {
   const reminderTimer = useRef<number | undefined>(undefined);
 
   const reloadAfterSaving = useCallback(() => {
-    void persistAppState()
+    void flushAllStores()
       .catch((error) => {
         console.error("刷新前保存数据失败:", error);
       })
@@ -49,7 +45,7 @@ export const PWAUpdateManager: React.FC = () => {
     setIsUpdating(true);
 
     try {
-      await persistAppState();
+      await flushAllStores();
       await updateServiceWorker();
     } catch (error) {
       console.error("更新失败:", error);

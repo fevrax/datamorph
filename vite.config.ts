@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type ConfigEnv } from "vite";
 import { siteAIProxy } from "./config/aiProxy";
 import { readAppBuildInfo } from "./config/appBuildInfo";
 import tailwindcss from "@tailwindcss/vite";
@@ -11,10 +11,20 @@ import { VitePWA } from "vite-plugin-pwa";
 
 // https://vitejs.dev/config/
 
-export default defineConfig(({ mode, command }) => ({
+function readBuildTarget() {
+  const target = process.env.BUILD_TARGET ?? "web";
+  if (!["web", "desktop", "utools"].includes(target)) {
+    throw new Error(`Invalid BUILD_TARGET: ${target}`);
+  }
+  return target;
+}
+
+const configForTarget = ({ mode, command }: ConfigEnv, target: string) => ({
   define: {
+    __BUILD_TARGET__: JSON.stringify(target),
     __APP_BUILD_INFO__: JSON.stringify(readAppBuildInfo(process.env, command)),
   },
+  build: { outDir: target === "web" ? "dist" : `dist-${target}` },
   cacheDir: process.env.VITE_CACHE_DIR || "node_modules/.vite",
   optimizeDeps: {
     exclude: ["@wasm-fmt/clang-format"],
@@ -34,12 +44,22 @@ export default defineConfig(({ mode, command }) => ({
       "prettier/plugins/estree",
     ],
   },
-  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  resolve: {
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+  },
   worker: { format: "es", plugins: () => [nodePolyfills()] },
   server: {
+    ...(target === "desktop" && {
+      host: "127.0.0.1",
+      port: 1420,
+      strictPort: true,
+    }),
     watch: {
       ignored: [
         "**/artifacts/**",
+        "**/src-tauri/**",
+        "**/dist-desktop/**",
+        "**/dist-utools/**",
         "**/tests/**",
         "**/scripts/**",
         "**/*.test.*",
@@ -50,7 +70,7 @@ export default defineConfig(({ mode, command }) => ({
         "**/.pnpm-store/**",
       ],
     },
-    host: "0.0.0.0", // 使用 '0.0.0.0' 允许从任何 IP 访问
+    ...(target !== "desktop" && { host: "0.0.0.0" }),
   },
   css: {
     preprocessorOptions: {
@@ -61,7 +81,7 @@ export default defineConfig(({ mode, command }) => ({
   },
   base: "./",
   plugins: [
-    ...(command === "serve"
+    ...(command === "serve" && target === "web"
       ? [siteAIProxy(loadEnv(mode, process.cwd(), "OPENAI_"))]
       : []),
     tailwindcss(),
@@ -78,6 +98,7 @@ export default defineConfig(({ mode, command }) => ({
     }),
     nodePolyfills(),
     VitePWA({
+      disable: target !== "web",
       registerType: "prompt",
       strategies: "generateSW",
       // public 目录中的静态资源已由 globPatterns 收集，避免与 manifest 图标重复。
@@ -158,4 +179,6 @@ export default defineConfig(({ mode, command }) => ({
       },
     }),
   ],
-}));
+});
+
+export default defineConfig((env) => configForTarget(env, readBuildTarget()));

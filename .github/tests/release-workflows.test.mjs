@@ -1,14 +1,18 @@
 // Offline checks: never invoke semantic-release's publishing API or Docker.
 // Run: node --test .github/tests/release-workflows.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { findTaggedDraft, finishDesktopRelease, sourceMarker } from '../../config/desktopReleaseGitHub.mjs';
 import test from 'node:test';
 import yaml from 'js-yaml';
+import { desktopAssetNames, validateDesktopAssets } from '../../config/desktopArtifacts.mjs';
+import { prepare, verifyRelease } from '../../config/verifyDesktopRelease.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -47,50 +51,41 @@ test('config discovery uses package.json, not either .releaserc', () => {
   assert.equal(config.filepath, `${root}package.json`);
 });
 
-// Execute the workflow's exact JS body with injected API and output writer.
-// Only these two import declarations are removed; no release service is called.
-const run = release.jobs.release.steps.find((step) => step.id === 'release').run;
-assert.ok(run.startsWith("node --input-type=module <<'JS'\n"));
-assert.ok(run.endsWith('\nJS\n'));
-const body = run.slice(run.indexOf('\n') + 1, -4)
-  .replace("import semanticRelease from 'semantic-release';", '')
-  .replace("import { appendFileSync } from 'node:fs';", '');
-const execute = new (Object.getPrototypeOf(async function () {}).constructor)(
-  'semanticRelease', 'appendFileSync', 'process', body);
-async function outputs(api) {
-  let output = '';
-  await execute(api, (path, text) => {
-    assert.equal(path, 'mock-output');
-    output += text;
-  }, { env: { GITHUB_OUTPUT: 'mock-output' } });
-  return output;
-}
+const desktop = yaml.load(read('.github/workflows/desktop.yaml'));
 
-test('successful release exports final release SHA and version', async () => {
-  const gitHead = 'a'.repeat(40);
-  assert.equal(await outputs(async () => ({ nextRelease: { version: '2.3.4', gitHead } })),
-    `published=true\nversion=2.3.4\nsha=${gitHead}\n`);
-});
-
-test('no release or channel-only result cannot trigger Docker', async () => {
-  for (const result of [false, undefined, { releases: [] }]) {
-    assert.equal(await outputs(async () => result), 'published=false\n');
+test('desktop matrix stages all seven installers before publishing', () => {
+  const targets = desktop.jobs.package.strategy.matrix.include.map(({ target }) => target);
+  assert.equal(new Set(targets).size, 5);
+  const version = '1.2.3';
+  const names = targets.flatMap((target) => desktopAssetNames(version, target)).sort();
+  assert.equal(names.length, 7);
+  const directory = mkdtempSync(join(tmpdir(), 'datamorph-assets-'));
+  try {
+    assert.throws(() => validateDesktopAssets(directory, version), /Missing or empty/);
+    for (const name of names) writeFileSync(join(directory, name), 'installer');
+    assert.deepEqual(validateDesktopAssets(directory, version), names);
+    writeFileSync(join(directory, names[0]), '');
+    assert.throws(() => validateDesktopAssets(directory, version), /Missing or empty/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
+  assert.deepEqual(release.jobs.release.needs, ['plan', 'desktop']);
+  assert.equal(release.jobs.desktop.uses, './.github/workflows/desktop.yaml');
+  assert.equal(release.jobs.desktop.if, "needs.plan.outputs.version != ''");
+  assert.deepEqual(release.jobs.desktop.with, {
+    version: '${{ needs.plan.outputs.version }}',
+    sha: '${{ needs.plan.outputs.sha }}',
+  });
+  assert.equal(desktop.permissions.contents, 'read');
+  assert.ok(desktop.on.pull_request);
 });
 
-test('failed publication emits no outputs and fails the step', async () => {
-  let writes = 0;
-  await assert.rejects(execute(async () => { throw new Error('publish failed'); },
-    () => { writes++; }, { env: {} }), /publish failed/);
-  assert.equal(writes, 0);
-});
-
-test('invalid release metadata cannot inject workflow outputs', async () => {
-  for (const nextRelease of [
-    { version: '1.2.3\npublished=true', gitHead: 'a'.repeat(40) },
-    { version: '1.2.3', gitHead: 'main' },
-  ]) {
-    await assert.rejects(outputs(async () => ({ nextRelease })), /Unexpected/);
+test('a changed version or source SHA aborts before semantic-release writes a tag', () => {
+  const env = { RELEASE_VERSION: '1.2.3', RELEASE_SHA: 'a'.repeat(40) };
+  const nextRelease = { version: env.RELEASE_VERSION, gitHead: env.RELEASE_SHA };
+  assert.doesNotThrow(() => verifyRelease({}, { env, nextRelease }));
+  for (const change of [{ version: '1.2.4' }, { gitHead: 'b'.repeat(40) }]) {
+    assert.throws(() => verifyRelease({}, { env, nextRelease: { ...nextRelease, ...change } }), /plan changed/);
   }
 });
 
@@ -159,4 +154,97 @@ test('Docker frontend build receives the same version and final SHA as the image
   }
   assert.match(builder, /RUN APP_VERSION=.*pnpm build/);
   assert.match(read('vite.config.ts'), /__APP_BUILD_INFO__: JSON.stringify\(readAppBuildInfo\(process.env, command\)\)/);
+});
+
+test('a failed asset upload resumes the same draft and only publishes a complete release', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'datamorph-upload-'));
+  try {
+    const paths = ['arm.dmg', 'intel.dmg', 'SHA256SUMS'].map((name) => join(directory, name));
+    for (const path of paths) writeFileSync(path, path);
+    const sha = 'a'.repeat(40);
+    const draft = { id: 42, tag_name: 'v1.2.3', draft: true, body: sourceMarker(sha) };
+    assert.equal(findTaggedDraft([draft], sha, () => false), undefined);
+    const uploaded = new Map();
+    const attempts = [];
+    let fail = true;
+    const api = {
+      assets: async (id) => {
+        assert.equal(id, draft.id);
+        return [...uploaded.values()];
+      },
+      upload: async (tag, path) => {
+        assert.equal(tag, draft.tag_name);
+        const name = basename(path);
+        attempts.push(name);
+        if (fail && name === 'intel.dmg') throw new Error('upload interrupted');
+        uploaded.set(name, {
+          name, size: readFileSync(path).length, state: 'uploaded',
+          digest: `sha256:${createHash('sha256').update(readFileSync(path)).digest('hex')}`,
+        });
+      },
+      publish: async (id) => {
+        assert.equal(id, draft.id);
+        assert.equal(uploaded.size, paths.length);
+        draft.draft = false;
+      },
+    };
+    await assert.rejects(finishDesktopRelease(api, draft, paths), /upload interrupted/);
+    assert.equal(draft.draft, true);
+    fail = false;
+    const resumed = findTaggedDraft([draft], sha, (tag) => tag === draft.tag_name);
+    assert.equal(resumed, draft);
+    await finishDesktopRelease(api, resumed, paths);
+    assert.equal(draft.draft, false);
+    assert.equal(findTaggedDraft([draft], sha, () => true), undefined);
+    assert.deepEqual(attempts, ['arm.dmg', 'intel.dmg', 'intel.dmg', 'SHA256SUMS']);
+    await finishDesktopRelease(api, draft, paths);
+    assert.equal(attempts.length, 4);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
+test('a managed draft left before tagging resumes the same version after main advances', () => {
+  const tag = 'v1.2.3';
+  const oldSha = 'a'.repeat(40);
+  const newSha = 'b'.repeat(40);
+  let draft;
+  let tagged = false;
+  const api = {
+    listReleases: () => draft ? [draft] : [],
+    createDraft: (gitTag, sha, notes) => {
+      draft = { id: 42, tag_name: gitTag, draft: true };
+      api.updateDraft(42, sha, notes);
+    },
+    updateDraft: (id, sha, notes) => {
+      assert.equal(id, 42);
+      Object.assign(draft, { body: `${sourceMarker(sha)}\n\n${notes}`, target_commitish: sha });
+    },
+    remoteTagExists: (gitTag) => {
+      assert.equal(gitTag, tag);
+      return tagged;
+    },
+  };
+  const prepareSource = (sha, notes) => prepare({}, {
+    nextRelease: { gitTag: tag, notes }, env: { RELEASE_SHA: sha },
+  }, api);
+
+  prepareSource(oldSha, 'Old notes');
+  assert.equal(findTaggedDraft([draft], newSha, api.remoteTagExists), undefined);
+  prepareSource(newSha, 'New notes');
+  assert.equal(draft.id, 42);
+  assert.equal(draft.target_commitish, newSha);
+  assert.equal(draft.body, `${sourceMarker(newSha)}\n\nNew notes`);
+  tagged = true;
+  assert.equal(findTaggedDraft([draft], newSha, api.remoteTagExists), draft);
+  assert.throws(() => prepareSource(oldSha, 'Do not change tagged drafts'), /another publication/);
+  assert.equal(draft.target_commitish, newSha);
+
+  tagged = false;
+  draft.body = 'Manually created draft';
+  assert.throws(() => prepareSource(newSha, 'Do not change manual drafts'), /another publication/);
+  draft.body = sourceMarker(oldSha);
+  draft.draft = false;
+  assert.throws(() => prepareSource(newSha, 'Do not change public releases'), /another publication/);
 });

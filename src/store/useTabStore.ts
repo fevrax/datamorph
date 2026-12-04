@@ -1,3 +1,4 @@
+import { saveFile } from "@/platform";
 import { t } from "@/i18n";
 import type { EncodingType, EncodingOptions } from "@/utils/encodingConverter";
 import type { NamingFormat } from "@/utils/keyNamingConverter";
@@ -810,25 +811,33 @@ export const useTabStore = create<TabStore>((set, get) => ({
     return hydration;
   },
 }));
-export async function flushTabStore(): Promise<void> {
+export async function flushTabStore({
+  throwOnError = false,
+} = {}): Promise<void> {
   flushBroadcasts();
   clearTimeout(timer);
   if (!useSettingsStore.getState().persistentDataEnabled || resetting) return;
-  const state = useTabStore.getState();
-  const keys = [...dirty];
-  const deletes = [...removed];
-  dirty.clear();
-  removed.clear();
-  const tabs = keys
-    .map((key) => state.getTabByKey(key))
-    .filter((t): t is TabItem => !!t);
-  const meta = {
-    activeTabKey: state.activeTabKey,
-    order: state.tabs.map((t) => t.key),
-    nextKey: state.nextKey,
-  };
-  useTabStore.setState({ saveStatus: "saving" });
-  writing = writing.then(async () => {
+  const attempt = writing.then(async () => {
+    const state = useTabStore.getState();
+    if (
+      !state.hydrated ||
+      resetting ||
+      !useSettingsStore.getState().persistentDataEnabled
+    )
+      return;
+    const keys = [...dirty];
+    const deletes = [...removed];
+    dirty.clear();
+    removed.clear();
+    const tabs = keys
+      .map((key) => state.getTabByKey(key))
+      .filter((t): t is TabItem => !!t);
+    const meta = {
+      activeTabKey: state.activeTabKey,
+      order: state.tabs.map((t) => t.key),
+      nextKey: state.nextKey,
+    };
+    useTabStore.setState({ saveStatus: "saving" });
     try {
       for (const tab of tabs) {
         const previous = saved.get(tab.key);
@@ -867,9 +876,18 @@ export async function flushTabStore(): Promise<void> {
         saveStatus: "error",
         storageError: String(error),
       });
+      throw error;
+    }
+    const latest = useTabStore.getState();
+    if (
+      throwOnError &&
+      (dirty.size || removed.size || latest.activeTabKey !== meta.activeTabKey)
+    ) {
+      throw new Error("Workspace changed while saving");
     }
   });
-  await writing;
+  writing = attempt.catch(() => {});
+  await (throwOnError ? attempt : writing);
 }
 useTabStore.subscribe((state, previous) => {
   if (resetting) return;
@@ -975,12 +993,8 @@ useSettingsStore.subscribe((state, previous) => {
 export async function downloadRecoveryData() {
   const data: Record<string, unknown> = {};
   for (const key of await legacy.keys()) data[key] = await legacy.getItem(key);
-  const url = URL.createObjectURL(
+  saveFile(
+    "datamorph-recovery.json",
     new Blob([JSON.stringify(data)], { type: "application/json" }),
   );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "datamorph-recovery.json";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

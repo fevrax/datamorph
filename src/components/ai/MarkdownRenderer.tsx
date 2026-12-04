@@ -1,3 +1,4 @@
+import ExternalLink from "@/components/ExternalLink";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
 import { writeClipboardText } from "@/utils/clipboard";
@@ -338,14 +339,12 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           // 优化链接样式
           a({ node: _node, children, ...props }) {
             return (
-              <a
+              <ExternalLink
                 className="text-blue-600 dark:text-blue-400 hover:underline hover:text-blue-800 dark:hover:text-blue-300 transition-colors duration-200"
-                rel="noopener noreferrer"
-                target="_blank"
                 {...props}
               >
                 {children}
-              </a>
+              </ExternalLink>
             );
           },
           // 优化图片样式

@@ -1,3 +1,4 @@
+import { siteAIProxyAvailable } from "@/platform";
 import { useSyncExternalStore } from "react";
 
 import { getLocale } from "@/i18n/locale";
@@ -21,10 +22,7 @@ export function canUseCurrentAIRoute(): boolean {
 
   switch (state.routeType) {
     case "default":
-      return (
-        typeof window !== "undefined" &&
-        /^https?:$/.test(window.location.protocol)
-      );
+      return siteAIProxyAvailable();
     case "utools":
       return (
         state.routeEnabled.utools &&

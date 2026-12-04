@@ -227,10 +227,18 @@ pnpm test:regressions
 pnpm preview
 ```
 
+### 桌面安装包
+
+- 正式安装包从 [GitHub Releases](https://github.com/fevrax/datamorph/releases) 下载。选择 macOS arm64（Apple 芯片）或 x64（Intel），Windows arm64 或 x64，或 Linux x64（AppImage、DEB、RPM）。`SHA256SUMS` 可用于核对下载文件。
+- 涉及代码的 PR 提交触发 **Desktop packages**，可在对应 Actions 运行的 Artifacts 中下载评审包。维护者也可在 Actions 中选择分支并手动运行该工作流。
+- 本地 macOS 打包执行 `pnpm install --frozen-lockfile` 和 `pnpm package:mac`。指定架构可使用 `pnpm package:mac aarch64-apple-darwin` 或 `pnpm package:mac x86_64-apple-darwin`，并先用 `rustup target add` 安装对应目标。DMG 位于 `src-tauri/target/<target>/release/bundle/dmg/`。当前 macOS 包为 ad-hoc 签名、未经 Apple 公证，Windows 安装包未经 Authenticode 签名。
+
+发版工作流先按提交计算版本，再构建同一源码提交的五个目标。七个安装文件通过校验后上传到草稿 Release，资产上传完成后才公开，由 Docker 工作流接续构建同版本镜像。应用内自动更新另行接入签名与更新清单。
+
 ### 关于页版本信息与检查更新
 
 正式发布的版本由 GitHub Actions 中的 semantic-release 生成。发布成功后，Docker
-工作流按最终发布提交构建镜像，将同一次发布的版本、提交和 UTC 构建时间写入前端。
+工作流按桌面安装包使用的同一源码提交构建镜像，将同一次发布的版本、提交和 UTC 构建时间写入前端。
 关于页显示的是当前运行构建的版本；“检查更新”仅手动查询 GitHub 最新正式发布，
 不会部署镜像或刷新页面。站点部署后的 PWA 更新仍使用原有保存数据后刷新流程。
 更新检查无需 GitHub Token，成功结果在当前会话缓存 5 分钟，并显示实际检查时间。

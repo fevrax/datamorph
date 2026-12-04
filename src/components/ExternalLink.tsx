@@ -1,7 +1,7 @@
 import React from "react";
 import { cn } from "@/components/ui";
 
-import { isUtoolsAvailable, openExternal } from "@/utils/env";
+import { isDesktopApp, isUtoolsAvailable, openExternal } from "@/platform";
 
 export interface ExternalLinkProps
   extends React.AnchorHTMLAttributes<HTMLAnchorElement> {
@@ -33,7 +33,7 @@ const ExternalLink: React.FC<ExternalLinkProps> = ({
     if (e.defaultPrevented) return;
 
     // 浏览器环境：交给原生 <a target="_blank"> 处理
-    if (!isUtoolsAvailable) return;
+    if (!isUtoolsAvailable && !isDesktopApp) return;
 
     // uTools 环境：阻止默认导航，改用官方 API 打开
     e.preventDefault();
