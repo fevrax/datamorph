@@ -1,0 +1,92 @@
+name: Desktop packages
+
+on:
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    name: Package (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: aarch64-apple-darwin
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - runner: windows-2022
+            target: aarch64-pc-windows-msvc
+          - runner: windows-2022
+            target: x86_64-pc-windows-msvc
+          - runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+    env:
+      APP_VERSION: ${{ inputs.version }}
+      APP_COMMIT_SHA: ${{ inputs.sha || github.sha }}
+      DESKTOP_TARGET: ${{ matrix.target }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: pnpm
+      - name: Set up Rust
+        run: rustup target add "$DESKTOP_TARGET"
+      - name: Install Linux bundle dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm xdg-utils
+      - run: pnpm install --frozen-lockfile
+      - name: Set installer version
+        run: node config/desktopArtifacts.mjs configure
+      - name: Build macOS DMG
+        if: runner.os == 'macOS'
+        run: |
+          pnpm package:mac "$DESKTOP_TARGET"
+          image="src-tauri/target/$DESKTOP_TARGET/release/bundle/dmg/Datamorph.dmg"
+          mount_dir=$(mktemp -d)
+          hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
+          test -x "$mount_dir/Datamorph.app/Contents/MacOS/datamorph"
+      - name: Build Windows and Linux installers
+        if: runner.os != 'macOS'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: pnpm tauri build --target "$DESKTOP_TARGET"
+      - name: Collect installers
+        run: node config/desktopArtifacts.mjs stage "$DESKTOP_TARGET"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: desktop-assets/*
+          if-no-files-found: error
+          compression-level: 0

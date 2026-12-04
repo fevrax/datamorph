@@ -14,8 +14,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: Test and plan release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:regressions
+      - run: pnpm build
+      - name: Determine next version
+        id: plan
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: node config/releaseDesktop.mjs plan
+
+  desktop:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    uses: ./.github/workflows/desktop.yaml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      sha: ${{ needs.plan.outputs.sha }}
+
   release:
-    name: Release
+    name: Publish release
+    needs: [plan, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -26,53 +62,29 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       sha: ${{ steps.release.outputs.sha }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: "22.14.0"
-
-      - name: Setup PNPM
-        uses: pnpm/action-setup@v3
+          node-version: '22.14.0'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
         with:
-          version: 9.12.2
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Regression tests
-        run: pnpm test:regressions
-
-      - name: Build
-        run: pnpm build
-
-      - name: Release
+          pattern: desktop-*
+          path: desktop-assets
+          merge-multiple: true
+      - name: Publish installers and release notes
         id: release
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
-        # Use the same config discovery as the CLI (currently package.json).
-        # Emit outputs only after publish/success hooks have completed.
-        run: |
-          node --input-type=module <<'JS'
-          import semanticRelease from 'semantic-release';
-          import { appendFileSync } from 'node:fs';
-
-          const result = await semanticRelease();
-          if (result && result.nextRelease) {
-            const { version, gitHead } = result.nextRelease;
-            if (!/^\d+\.\d+\.\d+$/.test(version) || !/^[0-9a-f]{40}$/.test(gitHead)) {
-              throw new Error('Unexpected stable release version or SHA');
-            }
-            appendFileSync(process.env.GITHUB_OUTPUT,
-              `published=true\nversion=${version}\nsha=${gitHead}\n`);
-          } else {
-            appendFileSync(process.env.GITHUB_OUTPUT, 'published=false\n');
-          }
-          JS
+          RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+          RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+        run: node config/releaseDesktop.mjs publish
 
   docker:
     needs: release

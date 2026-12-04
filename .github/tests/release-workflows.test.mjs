@@ -1,7 +1,7 @@
 // Offline checks: never invoke semantic-release's publishing API or Docker.
 // Run: node --test .github/tests/release-workflows.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import yaml from 'js-yaml';
+import { desktopAssetNames, validateDesktopAssets } from '../../config/desktopArtifacts.mjs';
+import { verifyRelease } from '../../config/verifyDesktopRelease.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -47,50 +49,41 @@ test('config discovery uses package.json, not either .releaserc', () => {
   assert.equal(config.filepath, `${root}package.json`);
 });
 
-// Execute the workflow's exact JS body with injected API and output writer.
-// Only these two import declarations are removed; no release service is called.
-const run = release.jobs.release.steps.find((step) => step.id === 'release').run;
-assert.ok(run.startsWith("node --input-type=module <<'JS'\n"));
-assert.ok(run.endsWith('\nJS\n'));
-const body = run.slice(run.indexOf('\n') + 1, -4)
-  .replace("import semanticRelease from 'semantic-release';", '')
-  .replace("import { appendFileSync } from 'node:fs';", '');
-const execute = new (Object.getPrototypeOf(async function () {}).constructor)(
-  'semanticRelease', 'appendFileSync', 'process', body);
-async function outputs(api) {
-  let output = '';
-  await execute(api, (path, text) => {
-    assert.equal(path, 'mock-output');
-    output += text;
-  }, { env: { GITHUB_OUTPUT: 'mock-output' } });
-  return output;
-}
+const desktop = yaml.load(read('.github/workflows/desktop.yaml'));
 
-test('successful release exports final release SHA and version', async () => {
-  const gitHead = 'a'.repeat(40);
-  assert.equal(await outputs(async () => ({ nextRelease: { version: '2.3.4', gitHead } })),
-    `published=true\nversion=2.3.4\nsha=${gitHead}\n`);
-});
-
-test('no release or channel-only result cannot trigger Docker', async () => {
-  for (const result of [false, undefined, { releases: [] }]) {
-    assert.equal(await outputs(async () => result), 'published=false\n');
+test('desktop matrix stages all seven installers before publishing', () => {
+  const targets = desktop.jobs.package.strategy.matrix.include.map(({ target }) => target);
+  assert.equal(new Set(targets).size, 5);
+  const version = '1.2.3';
+  const names = targets.flatMap((target) => desktopAssetNames(version, target)).sort();
+  assert.equal(names.length, 7);
+  const directory = mkdtempSync(join(tmpdir(), 'datamorph-assets-'));
+  try {
+    assert.throws(() => validateDesktopAssets(directory, version), /Missing or empty/);
+    for (const name of names) writeFileSync(join(directory, name), 'installer');
+    assert.deepEqual(validateDesktopAssets(directory, version), names);
+    writeFileSync(join(directory, names[0]), '');
+    assert.throws(() => validateDesktopAssets(directory, version), /Missing or empty/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
+  assert.deepEqual(release.jobs.release.needs, ['plan', 'desktop']);
+  assert.equal(release.jobs.desktop.uses, './.github/workflows/desktop.yaml');
+  assert.equal(release.jobs.desktop.if, "needs.plan.outputs.version != ''");
+  assert.deepEqual(release.jobs.desktop.with, {
+    version: '${{ needs.plan.outputs.version }}',
+    sha: '${{ needs.plan.outputs.sha }}',
+  });
+  assert.equal(desktop.permissions.contents, 'read');
+  assert.ok(desktop.on.pull_request);
 });
 
-test('failed publication emits no outputs and fails the step', async () => {
-  let writes = 0;
-  await assert.rejects(execute(async () => { throw new Error('publish failed'); },
-    () => { writes++; }, { env: {} }), /publish failed/);
-  assert.equal(writes, 0);
-});
-
-test('invalid release metadata cannot inject workflow outputs', async () => {
-  for (const nextRelease of [
-    { version: '1.2.3\npublished=true', gitHead: 'a'.repeat(40) },
-    { version: '1.2.3', gitHead: 'main' },
-  ]) {
-    await assert.rejects(outputs(async () => ({ nextRelease })), /Unexpected/);
+test('a changed version or source SHA aborts before semantic-release writes a tag', () => {
+  const env = { RELEASE_VERSION: '1.2.3', RELEASE_SHA: 'a'.repeat(40) };
+  const nextRelease = { version: env.RELEASE_VERSION, gitHead: env.RELEASE_SHA };
+  assert.doesNotThrow(() => verifyRelease({}, { env, nextRelease }));
+  for (const change of [{ version: '1.2.4' }, { gitHead: 'b'.repeat(40) }]) {
+    assert.throws(() => verifyRelease({}, { env, nextRelease: { ...nextRelease, ...change } }), /plan changed/);
   }
 });
 
