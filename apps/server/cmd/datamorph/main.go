@@ -14,6 +14,7 @@ import (
 	"github.com/fevrax/datamorph/apps/server/internal/app"
 	"github.com/fevrax/datamorph/apps/server/internal/config"
 	"github.com/fevrax/datamorph/apps/server/internal/platform/db"
+	"github.com/fevrax/datamorph/apps/server/internal/share"
 )
 
 var version = "dev"
@@ -46,7 +47,6 @@ func run(ctx context.Context, args []string) error {
 		fmt.Println(version)
 		return nil
 	case len(commands) == 3 && commands[0] == "share" && commands[1] == "delete":
-		return errors.New("share deletion is unavailable until the share module is enabled")
 	case len(commands) == 1 && commands[0] == "serve", len(commands) == 2 && commands[0] == "migrate" && (commands[1] == "up" || commands[1] == "status"):
 	default:
 		return errors.New("usage: datamorph [--config path] serve | migrate up | migrate status | share delete <id> | version")
@@ -77,6 +77,18 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer func() { _ = pool.Close() }()
+	if commands[0] == "share" {
+		removed, err := share.Delete(ctx, conn, commands[2])
+		if err != nil {
+			return err
+		}
+		if removed {
+			fmt.Println("Share deleted")
+		} else {
+			fmt.Println("Share already absent")
+		}
+		return nil
+	}
 	engine, err := app.Migrations(ctx, conn)
 	if err != nil {
 		return errors.New("migration initialization failed")

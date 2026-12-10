@@ -156,7 +156,7 @@
   - `jobs.go`：接入后台每分钟容量计数刷新与启动一次 + 每小时基于 `job_leases` 的过期清理任务。
   - 编写完整单元测试与 SQLite / PG 17 / MySQL 8 三库仓储集成测试。
 
-- [ ] **P2-3 · 完善管理员 CLI `datamorph share delete <id>`**
+- [x] **P2-3 · 完善管理员 CLI `datamorph share delete <id>`**
   - 支持解析 22 字符 Base64URL 链接 ID 与 32 位小写 hex 库内 ID，执行物理删除并输出明确状态。
   - 补充 ID 解析与删除命令单测。
 
