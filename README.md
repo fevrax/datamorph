@@ -40,14 +40,15 @@
 
 ## Docker 部署
 
-在仓库根目录执行以下命令，使用 Docker Hub 上发布的镜像。服务启动后打开 [http://localhost:13300](http://localhost:13300)。可以在 `.env` 中修改 `APP_PORT`。
+在仓库根目录执行以下命令，使用 Docker Hub 上发布的镜像。服务启动后打开 [http://localhost:13300](http://localhost:13300)。
 
 ```bash
-cp deploy/.env.example deploy/.env
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d
+docker compose -f deploy/docker-compose.yml up -d
 ```
 
-如需从当前源码构建，使用 `docker compose --env-file deploy/.env -f deploy/docker-compose.dev.yml up -d --build`。已发布的镜像标签见 [Docker Hub](https://hub.docker.com/r/fevrax/datamorph/tags)。
+如需自定义配置（例如 `APP_PORT`），将 `deploy/.env.example` 复制为 `deploy/.env`，取消所需配置项的注释，然后运行 `docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d`。
+
+如需从当前源码构建，使用 `docker compose -f deploy/docker-compose.dev.yml up -d --build`。已发布的镜像标签见 [Docker Hub](https://hub.docker.com/r/fevrax/datamorph/tags)。
 
 ### 链接分享
 
@@ -59,8 +60,8 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d
 
 新镜像由 Go 在容器内监听 `13200`。自定义端口映射请将容器端口从 `80` 改为 `13200`；默认 Compose 映射为 `13300:13200`。更新 Compose 文件并保留 `/data` 数据卷，默认 SQLite 数据库为 `/data/datamorph.db`。旧的 Nginx 配置与代理脚本可从部署中移除。
 
-- 内置 PostgreSQL 17：在 `deploy/.env` 设置 `POSTGRES_PASSWORD`，按同一凭证设置 `DATABASE_URL=postgres://datamorph:密码@postgres:5432/datamorph?sslmode=disable`，再使用 `docker compose --env-file deploy/.env -f deploy/docker-compose.yml --profile postgres up -d`。URI 中的保留字符需要百分号编码。
-- 外部 PostgreSQL 或 MySQL 8：通过 `DATABASE_URL` 指定连接，例如 `mysql://datamorph:密码@mysql:3306/datamorph`。启动会自动运行版本化迁移。
+- 默认部署仅运行 Datamorph。已使用旧版 Compose 内置 PostgreSQL 的部署，升级时请保留原数据库卷和连接配置，并通过独立的 PostgreSQL 服务继续提供数据库连接。
+- 外部 PostgreSQL 或 MySQL 8：通过 `DATABASE_URL` 指定容器可访问的数据库。URI 中的保留字符需要百分号编码。启动会自动运行版本化迁移。
 - YAML 配置：参考 `apps/server/config.example.yaml`，挂载到容器内并设置 `CONFIG_FILE`。同名环境变量优先。只需编辑器与 AI 代理时，设置 `SHARE_ENABLED=false`。
 
 管理员可以运行 `docker compose -f deploy/docker-compose.yml exec datamorph /datamorph share delete <id>` 删除分享，参数取链接 `#` 后第一个 `.` 之前的 ID。
