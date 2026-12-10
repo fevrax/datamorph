@@ -43,17 +43,17 @@
 在仓库根目录执行以下命令，使用 Docker Hub 上发布的镜像。服务启动后打开 [http://localhost:3300](http://localhost:3300)。可以在 `.env` 中修改 `APP_PORT`。
 
 ```bash
-cp .env.example .env
-docker compose up -d
+cp deploy/.env.example deploy/.env
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d
 ```
 
-如需从当前源码构建，使用 `docker compose -f docker-compose-dev.yml up -d --build`。已发布的镜像标签见 [Docker Hub](https://hub.docker.com/r/fevrax/datamorph/tags)。
+如需从当前源码构建，使用 `docker compose --env-file deploy/.env -f deploy/docker-compose-dev.yml up -d --build`。已发布的镜像标签见 [Docker Hub](https://hub.docker.com/r/fevrax/datamorph/tags)。
 
 ### 配置 AI
 
 本地编辑、转换等常规工具可直接使用。使用 AI 功能时，在「设置 → AI 设置」中选择站点 API 或填写私有 OpenAI 兼容 API，uTools 环境还可使用 uTools AI。
 
-自部署站点可在根目录的 [`.env.example`](.env.example) 基础上配置 `.env`，由 Docker 的 Nginx 或本地 Vite 服务代理请求：
+自部署站点可在[`deploy/.env.example`](deploy/.env.example) 基础上配置 `deploy/.env`（本地 Vite 使用仓库根目录的 `.env`），由 Docker 的 Nginx 或本地 Vite 服务代理请求：
 
 | 变量 | 用途 |
 | --- | --- |
@@ -61,7 +61,7 @@ docker compose up -d
 | `OPENAI_API_KEY` | 站点使用的服务端密钥。留空时关闭站点 AI。 |
 | `OPENAI_MODELS` | 可选。用英文逗号分隔模型 ID。留空时从供应商获取模型列表。 |
 
-修改后重新执行 `docker compose up -d`，本地开发则重启 `pnpm dev`。密钥只放在服务端 `.env`，公开部署可在供应商后台为站点密钥设置额度限制。
+修改后重新执行 `docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d`，本地开发则重启 `pnpm dev`。密钥只放在服务端 `.env`，公开部署可在供应商后台为站点密钥设置额度限制。
 
 ## 本地开发
 
@@ -72,7 +72,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开 Vite 输出的本地地址。`pnpm build` 生成 Web / PWA 产物 `dist/`，`pnpm preview` 可预览构建结果，`pnpm test:regressions` 运行回归测试。桌面端开发、uTools 构建和提交规范见[贡献指南](CONTRIBUTING.md)。
+打开 Vite 输出的本地地址。`pnpm build` 生成 Web / PWA 产物 `apps/client/dist/`，`pnpm preview` 可预览构建结果，`pnpm test:regressions` 运行回归测试。桌面端开发、uTools 构建和提交规范见[贡献指南](CONTRIBUTING.md)。
 
 ## 项目链接
 

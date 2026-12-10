@@ -3,7 +3,7 @@
 > **关联 Issue**：[#39 支持链接分享功能](https://github.com/fevrax/datamorph/issues/39)
 > **技术设计终稿**：[Issue #39 设计定稿评论](https://github.com/fevrax/datamorph/issues/39#issuecomment-7549917592)
 > **工作分支**：`fevrax/issue-39` → `main`
-> **状态**：待确认任务清单（确认后再开始 P0 实施）
+> **状态**：实施中，P0 工程迁移已完成
 
 ---
 
@@ -31,7 +31,7 @@
 
 | 阶段 | 目标 | 任务数 | 状态 |
 | --- | --- | --- | --- |
-| **P0** | 工程目录重构与 pnpm workspace 建立（零产品行为变更） | 7 | 待开始 |
+| **P0** | 工程目录重构与 pnpm workspace 建立（零产品行为变更） | 7 | 已完成 |
 | **P1** | Protobuf/Connect 契约与 Go 单镜像服务端骨架（退役 Nginx） | 10 | 待开始 |
 | **P2** | 链接分享端到端实现（后端 `share`、加解密、查看页 `/s/`、三端 UI、CI 与验收） | 10 | 待开始 |
 | **验收** | 设计文档第 10.2 节全部 8 类验收用例核对 | 8 | 待开始 |
@@ -42,37 +42,37 @@
 
 > **里程碑目标**：仅完成目录与构建体系迁移，**不改变任何产品行为**；Web / Desktop / uTools 三个目标产物与迁移前一致，所有现有测试通过。
 
-- [ ] **P0-1 · 建立 pnpm workspace 与共享 TypeScript 配置**
+- [x] **P0-1 · 建立 pnpm workspace 与共享 TypeScript 配置**
   - 新增根目录 `pnpm-workspace.yaml`（包含 `apps/*`、`packages/*`，排除 `apps/server`）。
   - 创建 `packages/tsconfig/` 抽取公共 TypeScript 配置。
   - 重构根目录 `package.json` 为 workspace 聚合脚本（`dev`、`build`、`lint`、`typecheck`、`test:regressions`、`test:e2e`、`dev:desktop`、`build:desktop`、`package:mac`、`tauri` 等）。
 
-- [ ] **P0-2 · 迁移主前端至 `apps/client/`**
+- [x] **P0-2 · 迁移主前端至 `apps/client/`**
   - 使用 `git mv` 将 `src/`、`public/`（除 `plugin*.json`）、`index.html`、`vite.config.ts`、`tsconfig.json`、`tsconfig.node.json`、`components.json`、`postcss.config.js`、`config/appBuildInfo.ts`、`config/appBuildInfo.test.ts` 迁入 `apps/client/`。
   - 创建 `apps/client/package.json`，维护前端依赖与 `web` / `desktop` / `utools` 三目标构建脚本。
   - 修正迁移后的相对路径引用（`postcss`、`tsconfig`、`eslint`、`prettier` 等）。
 
-- [ ] **P0-3 · 迁移原生壳、发布脚本与部署目录**
+- [x] **P0-3 · 迁移原生壳、发布脚本与部署目录**
   - `git mv src-tauri/ apps/desktop/src-tauri/`，更新 `tauri.conf.json` 中 `frontendDist` 指向 `../../client/dist-desktop`（核对相对路径与 `beforeDevCommand`/`beforeBuildCommand`）。
   - `git mv public/plugin.json public/plugin-dev.json apps/utools/`，并确保 `BUILD_TARGET=utools` 构建输出包含清单文件。
   - `git mv` 将 `config/desktop*.mjs`、`config/packageMac.mjs`、`config/releaseDesktop.mjs`、`config/verifyDesktopRelease.mjs`、`config/macos/` 迁入 `scripts/desktop/`，更新脚本内对 `src-tauri` 与根目录的路径引用。
   - `git mv Dockerfile docker-compose.yml docker-compose-dev.yml .env.example deploy/`（P0 阶段仅更新路径以保持现有构建可用，P1 再替换为 Go 单镜像）。
   - 同步更新 `.gitignore`（适配 `apps/desktop/src-tauri/{target,gen}/`、`apps/client/dist-{desktop,utools}/` 及本地 SQLite `/data/`）。
 
-- [ ] **P0-4 · 拆分平台适配层与 Vite alias**
+- [x] **P0-4 · 拆分平台适配层与 Vite alias**
   - 新增 `apps/client/src/platform/targets/{web,desktop,utools}.ts`，在 `apps/client/vite.config.ts` 按 `BUILD_TARGET` 通过 alias 注入对应目标实现，重构 `apps/client/src/platform/index.ts`。
   - 确保 `web` 构建产物完全不包含 `@tauri-apps` 相关代码或动态引入残留。
 
-- [ ] **P0-5 · 调整 Web 开发端口至 `13300`**
+- [x] **P0-5 · 调整 Web 开发端口至 `13300`**
   - 在 `apps/client/vite.config.ts` 将 Web 开发服务器默认端口设为 `13300`；保持 `BUILD_TARGET=desktop` 开发端口 `1420` 不变。
   - 更新 `playwright.config.ts` 默认 `baseURL` 为 `http://127.0.0.1:13300`（仍支持 `TEST_BASE_URL` 覆盖）。
 
-- [ ] **P0-6 · 统一发布配置并更新 CI 与工作流测试**
+- [x] **P0-6 · 统一发布配置并更新 CI 与工作流测试**
   - 移除根目录 `.releaserc` 与 `package.json#release`，将配置合并到唯一的根目录 `.releaserc.json`（保留常规迭代规则，确保非 `BREAKING CHANGE:` 提交不会升 `3.0.0`）。
   - 更新 `.github/workflows/{desktop,docker,release}.yaml` 中的工作区路径、Dockerfile 路径、Cargo/Tauri 路径与脚本路径。
   - 更新 `.github/tests/release-workflows.test.mjs`（适配 `.releaserc.json`、workspace `pnpm-lock.yaml` 与 `scripts/desktop/` 路径）。
 
-- [ ] **P0-7 · P0 阶段验证**
+- [x] **P0-7 · P0 阶段验证**
   - 运行 `pnpm install && pnpm -r build`、`pnpm typecheck`、`pnpm lint`、`pnpm test:regressions`。
   - 核对 `web`（含 PWA manifest）、`desktop`、`utools` 三端构建产物与迁移前一致，且 Web 产物不含 `@tauri-apps`。
 

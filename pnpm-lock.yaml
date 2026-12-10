@@ -7,6 +7,30 @@ settings:
 importers:
 
   .:
+    devDependencies:
+      '@playwright/test':
+        specifier: ^1.56.0
+        version: 1.64.0
+      '@semantic-release/changelog':
+        specifier: ^6.0.3
+        version: 6.0.3(semantic-release@23.1.1(typescript@5.6.3))
+      '@semantic-release/git':
+        specifier: ^10.0.1
+        version: 10.0.1(semantic-release@23.1.1(typescript@5.6.3))
+      '@tauri-apps/cli':
+        specifier: ^2.13.0
+        version: 2.13.0
+      js-yaml:
+        specifier: ^4.3.1
+        version: 4.3.1
+      semantic-release:
+        specifier: ^23.1.1
+        version: 23.1.1(typescript@5.6.3)
+      tsx:
+        specifier: ^4.20.6
+        version: 4.23.12
+
+  apps/client:
     dependencies:
       '@iarna/toml':
         specifier: ^2.2.5
@@ -135,21 +159,9 @@ importers:
         specifier: ^5.0.13
         version: 5.0.13(@types/react@19.2.14)(react@19.2.6)(use-sync-external-store@1.6.0(react@19.2.6))
     devDependencies:
-      '@playwright/test':
-        specifier: ^1.56.0
-        version: 1.64.0
-      '@semantic-release/changelog':
-        specifier: ^6.0.3
-        version: 6.0.3(semantic-release@23.1.1(typescript@5.6.3))
-      '@semantic-release/git':
-        specifier: ^10.0.1
-        version: 10.0.1(semantic-release@23.1.1(typescript@5.6.3))
       '@tailwindcss/vite':
         specifier: ^4.1.0
         version: 4.3.3(vite@5.4.21(@types/node@20.5.7)(lightningcss@1.32.0)(sass@1.99.0)(terser@5.47.1))
-      '@tauri-apps/cli':
-        specifier: ^2.13.0
-        version: 2.13.0
       '@types/js-yaml':
         specifier: ^4.0.9
         version: 4.0.9
@@ -213,9 +225,6 @@ importers:
       postcss:
         specifier: 8.4.38
         version: 8.4.38
-      semantic-release:
-        specifier: ^23.1.1
-        version: 23.1.1(typescript@5.6.3)
       tailwindcss:
         specifier: ^4.1.0
         version: 4.3.3
@@ -249,6 +258,10 @@ importers:
       workbox-window:
         specifier: ^7.4.1
         version: 7.4.1
+
+  apps/desktop: {}
+
+  packages/tsconfig: {}
 
 packages:
 
@@ -6065,6 +6078,7 @@ packages:
   tsconfck@3.1.6:
     resolution: {integrity: sha512-ks6Vjr/jEw0P1gmOVwutM3B7fWxoWBL2KRDb1JfqGVawBmO5UsvmWOQFGHBPl5yxYz4eERr19E6L7NMv+Fej4w==}
     engines: {node: ^18 || >=20}
+    deprecated: unmaintained
     hasBin: true
     peerDependencies:
       typescript: ^5.0.0
@@ -11268,7 +11282,7 @@ snapshots:
 
   md5.js@1.3.5:
     dependencies:
-      hash-base: 3.0.5
+      hash-base: 3.1.2
       inherits: 2.0.4
       safe-buffer: 5.2.1
 

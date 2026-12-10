@@ -50,7 +50,9 @@ bun.lockb
 !.env.example
 
 # Tauri generated files
-/src-tauri/target/
-/src-tauri/gen/
-/dist-desktop/
-/dist-utools/
+/apps/desktop/src-tauri/target/
+/apps/desktop/src-tauri/gen/
+/apps/client/dist-desktop/
+/apps/client/dist-utools/
+
+/data/

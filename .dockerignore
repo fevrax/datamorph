@@ -9,3 +9,13 @@ dist
 # Runtime API credentials
 .env
 .env.*
+
+**/node_modules
+**/dist
+**/dist-desktop
+**/dist-utools
+apps/desktop/src-tauri/target
+apps/desktop/src-tauri/gen
+data
+**/.env
+**/.env.*

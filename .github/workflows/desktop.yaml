@@ -46,7 +46,7 @@ jobs:
       APP_VERSION: ${{ inputs.version }}
       APP_COMMIT_SHA: ${{ inputs.sha || github.sha }}
       DESKTOP_TARGET: ${{ matrix.target }}
-      CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+      CARGO_TARGET_DIR: ${{ github.workspace }}/apps/desktop/src-tauri/target
     defaults:
       run:
         shell: bash
@@ -64,7 +64,7 @@ jobs:
         run: rustup target add "$DESKTOP_TARGET"
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: apps/desktop/src-tauri
           key: ${{ matrix.target }}
       - name: Install Linux bundle dependencies
         if: runner.os == 'Linux'
@@ -73,18 +73,18 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm xdg-utils
       - run: pnpm install --frozen-lockfile
       - name: Set installer version
-        run: node config/desktopArtifacts.mjs configure
+        run: node scripts/desktop/desktopArtifacts.mjs configure
       - name: Install DMG build dependencies
         if: runner.os == 'macOS'
         run: |
           python3 -m venv "$RUNNER_TEMP/dmgbuild"
-          "$RUNNER_TEMP/dmgbuild/bin/python" -m pip install -r config/macos/requirements.txt
+          "$RUNNER_TEMP/dmgbuild/bin/python" -m pip install -r scripts/desktop/macos/requirements.txt
           printf 'DMGBUILD_PYTHON=%s\n' "$RUNNER_TEMP/dmgbuild/bin/python" >> "$GITHUB_ENV"
       - name: Build macOS DMG
         if: runner.os == 'macOS'
         run: |
           pnpm package:mac "$DESKTOP_TARGET"
-          image="src-tauri/target/$DESKTOP_TARGET/release/bundle/dmg/Datamorph.dmg"
+          image="apps/desktop/src-tauri/target/$DESKTOP_TARGET/release/bundle/dmg/Datamorph.dmg"
           mount_dir=$(mktemp -d)
           hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mount_dir"
           trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
@@ -99,7 +99,7 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: pnpm tauri build --target "$DESKTOP_TARGET"
       - name: Collect installers
-        run: node config/desktopArtifacts.mjs stage "$DESKTOP_TARGET"
+        run: node scripts/desktop/desktopArtifacts.mjs stage "$DESKTOP_TARGET"
       - uses: actions/upload-artifact@v6
         with:
           name: desktop-${{ matrix.target }}

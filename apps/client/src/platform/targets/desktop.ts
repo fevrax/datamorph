@@ -1,0 +1,39 @@
+import { t } from "@/i18n";
+
+export function openExternal(url: string): void {
+  void import("@tauri-apps/plugin-opener")
+    .then(({ openUrl }) => openUrl(url))
+    .catch(console.error);
+}
+
+export function saveFile(name: string, blob: Blob): void {
+  void (async () => {
+    const [{ save }, { writeFile }] = await Promise.all([
+      import("@tauri-apps/plugin-dialog"),
+      import("@tauri-apps/plugin-fs"),
+    ]);
+    const path = await save({ defaultPath: name });
+    if (path !== null) {
+      await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
+    }
+  })().catch(async (error) => {
+    console.error(error);
+    const { default: toast } = await import("@/utils/toast");
+    toast.error(t("保存失败 · 请下载备份"));
+  });
+}
+
+export async function writeClipboardText(text: string): Promise<void> {
+  const { writeText } = await import("@tauri-apps/plugin-clipboard-manager");
+  return writeText(text);
+}
+
+export async function readClipboardText(): Promise<string> {
+  const { readText } = await import("@tauri-apps/plugin-clipboard-manager");
+  return readText();
+}
+
+export async function registerDesktopLifecycle(): Promise<void> {
+  const lifecycle = await import("../desktopLifecycle");
+  await lifecycle.registerDesktopLifecycle();
+}

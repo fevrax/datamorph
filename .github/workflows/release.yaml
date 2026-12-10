@@ -39,7 +39,7 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
-        run: node config/releaseDesktop.mjs plan
+        run: node scripts/desktop/releaseDesktop.mjs plan
 
   desktop:
     needs: plan
@@ -84,7 +84,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           RELEASE_VERSION: ${{ needs.plan.outputs.version }}
           RELEASE_SHA: ${{ needs.plan.outputs.sha }}
-        run: node config/releaseDesktop.mjs publish
+        run: node scripts/desktop/releaseDesktop.mjs publish
 
   docker:
     needs: release

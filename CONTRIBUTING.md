@@ -26,7 +26,7 @@ pnpm tauri build                # 打包当前系统的应用（macOS 生成 .ap
 pnpm package:mac                # 在 macOS 上生成当前架构的 DMG
 ```
 
-`pnpm build` 生成 Web 产物 `dist/`（含 PWA）。构建 uTools 时将 `BUILD_TARGET` 设为 `utools`，运行 `pnpm build` 后使用 `dist-utools/`。
+`pnpm build` 生成 Web 产物 `apps/client/dist/`（含 PWA）。运行 `pnpm build:utools` 后使用 `apps/client/dist-utools/`。
 
 ## 提交规范
 
