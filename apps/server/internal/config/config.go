@@ -26,7 +26,6 @@ type Config struct {
 		MigrateOnStart bool   `yaml:"migrate_on_start"`
 	} `yaml:"database"`
 	Share struct {
-		Enabled       bool  `yaml:"enabled"`
 		MaxRecords    int   `yaml:"max_records"`
 		MaxTotalBytes int64 `yaml:"max_total_bytes"`
 	} `yaml:"share"`
@@ -50,7 +49,6 @@ func Load(path string) (Config, error) {
 	cfg.Database.URL = "sqlite:///data/datamorph.db"
 	cfg.Database.MaxConns = 10
 	cfg.Database.MigrateOnStart = true
-	cfg.Share.Enabled = true
 	cfg.Share.MaxRecords = 10_000
 	cfg.Share.MaxTotalBytes = 1 << 30
 	cfg.Log.Level, cfg.Log.Format = "info", "json"
@@ -119,8 +117,8 @@ func (c *Config) applyEnv() error {
 		}
 	}
 	for key, target := range map[string]*bool{
-		"MIGRATE_ON_START": &c.Database.MigrateOnStart, "SHARE_ENABLED": &c.Share.Enabled,
-		"DEV_REFLECTION": &c.Dev.Reflection,
+		"MIGRATE_ON_START": &c.Database.MigrateOnStart,
+		"DEV_REFLECTION":   &c.Dev.Reflection,
 	} {
 		if value, exists := os.LookupEnv(key); exists {
 			parsed, err := strconv.ParseBool(value)

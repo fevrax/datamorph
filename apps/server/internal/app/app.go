@@ -35,7 +35,6 @@ func Migrations(ctx context.Context, conn *gorm.DB) (*migrate.Engine, error) {
 
 func New(ctx context.Context, cfg config.Config, log *slog.Logger, version string) (http.Handler, func(), error) {
 	var pool *sql.DB
-	var conn *gorm.DB
 	var stopJobs func()
 	closeDB := func() {
 		if stopJobs != nil {
@@ -45,23 +44,20 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 			_ = pool.Close()
 		}
 	}
-	if cfg.Share.Enabled {
-		var err error
-		conn, err = db.Open(ctx, cfg.Database.URL, cfg.Database.MaxConns, log)
+	conn, err := db.Open(ctx, cfg.Database.URL, cfg.Database.MaxConns, log)
+	if err != nil {
+		return nil, closeDB, err
+	}
+	pool, _ = conn.DB()
+	if cfg.Database.MigrateOnStart {
+		engine, err := Migrations(ctx, conn)
 		if err != nil {
-			return nil, closeDB, err
+			closeDB()
+			return nil, closeDB, errors.New("database migration failed")
 		}
-		pool, _ = conn.DB()
-		if cfg.Database.MigrateOnStart {
-			engine, err := Migrations(ctx, conn)
-			if err != nil {
-				closeDB()
-				return nil, closeDB, errors.New("database migration failed")
-			}
-			if _, err := engine.Up(ctx); err != nil {
-				closeDB()
-				return nil, closeDB, errors.New("database migration failed")
-			}
+		if _, err := engine.Up(ctx); err != nil {
+			closeDB()
+			return nil, closeDB, errors.New("database migration failed")
 		}
 	}
 	validator, err := protovalidate.New()
@@ -70,15 +66,13 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, version strin
 		return nil, closeDB, err
 	}
 	rpc := http.NewServeMux()
-	rpc.Handle(metav1connect.NewMetaServiceHandler(meta.Service{Version: version, ShareEnabled: cfg.Share.Enabled}, connectx.Interceptors(validator, nil)))
+	rpc.Handle(metav1connect.NewMetaServiceHandler(meta.Service{Version: version}, connectx.Interceptors(validator, nil)))
 	sharing := share.New(conn, cfg.Share.MaxRecords, cfg.Share.MaxTotalBytes)
-	if conn != nil {
-		if err := sharing.RefreshCapacity(ctx); err != nil {
-			closeDB()
-			return nil, closeDB, errors.New("share schema unavailable: run datamorph migrate up")
-		}
-		stopJobs = sharing.StartJobs(ctx, log)
+	if err := sharing.RefreshCapacity(ctx); err != nil {
+		closeDB()
+		return nil, closeDB, errors.New("share schema unavailable: run datamorph migrate up")
 	}
+	stopJobs = sharing.StartJobs(ctx, log)
 	limits := map[string]*ratelimit.Limiter{
 		sharev1connect.ShareServiceCreateShareProcedure: ratelimit.New(8192, 10, time.Minute),
 	}

@@ -6,7 +6,6 @@ database:
   max_conns: 10
   migrate_on_start: true
 share:
-  enabled: true
   max_records: 10000
   max_total_bytes: 1073741824
 ai:

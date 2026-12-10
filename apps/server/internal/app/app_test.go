@@ -12,16 +12,22 @@ import (
 	"github.com/fevrax/datamorph/apps/server/internal/config"
 	metav1 "github.com/fevrax/datamorph/apps/server/internal/gen/datamorph/meta/v1"
 	"github.com/fevrax/datamorph/apps/server/internal/gen/datamorph/meta/v1/metav1connect"
+	"github.com/fevrax/datamorph/apps/server/internal/meta"
 )
 
-func TestServerModes(t *testing.T) {
-	for _, mode := range []string{"true", "false"} {
-		t.Run(mode, func(t *testing.T) {
-			t.Setenv("SHARE_ENABLED", mode)
-			t.Setenv("DATABASE_URL", "sqlite::memory:")
-			if mode == "false" {
-				t.Setenv("DATABASE_URL", "postgres://127.0.0.1:1/unavailable")
+func TestServerShareAlwaysEnabled(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		legacyEnv string
+	}{
+		{name: "default"},
+		{name: "legacy-share-enabled-false", legacyEnv: "false"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.legacyEnv != "" {
+				t.Setenv("SHARE_ENABLED", tt.legacyEnv)
 			}
+			t.Setenv("DATABASE_URL", "sqlite::memory:")
 			cfg, err := config.Load("")
 			if err != nil {
 				t.Fatal(err)
@@ -48,9 +54,26 @@ func TestServerModes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if info.Msg.Version != "test-version" || info.Msg.ShareEnabled != (mode == "true") || info.Header().Get("Cache-Control") != "no-store" {
-				t.Fatal("unexpected server metadata")
+			if info.Msg.Version != "test-version" ||
+				!info.Msg.ShareEnabled ||
+				info.Msg.ShareMaxBytes != meta.MaxShareBytes ||
+				len(info.Msg.ShareTtls) != 4 ||
+				info.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("unexpected server metadata: %+v", info.Msg)
 			}
 		})
+	}
+}
+
+func TestServerRequiresDatabaseEvenWithLegacyShareDisabledEnv(t *testing.T) {
+	t.Setenv("SHARE_ENABLED", "false")
+	t.Setenv("DATABASE_URL", "postgres://127.0.0.1:1/unavailable")
+	cfg, err := config.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, cleanup, err := New(t.Context(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), "test-version"); err == nil {
+		cleanup()
+		t.Fatal("expected database initialization error")
 	}
 }

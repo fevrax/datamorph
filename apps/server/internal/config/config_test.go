@@ -18,31 +18,48 @@ func writeConfig(t *testing.T, yaml string) string {
 
 func TestConfigPrecedence(t *testing.T) {
 	fallback := writeConfig(t, "database:\n  url: sqlite://fallback.db\n")
-	explicit := writeConfig(t, "database:\n  url: sqlite://explicit.db\n  max_conns: 6\nshare:\n  enabled: false\n")
+	explicit := writeConfig(t, "database:\n  url: sqlite://explicit.db\n  max_conns: 6\n  migrate_on_start: false\nshare:\n  max_records: 500\n")
 	t.Setenv("CONFIG_FILE", fallback)
 	cfg, err := Load("")
 	if err != nil || cfg.Database.URL != "sqlite://fallback.db" {
 		t.Fatalf("CONFIG_FILE failed: %v", err)
 	}
 	cfg, err = Load(explicit)
-	if err != nil || cfg.Database.URL != "sqlite://explicit.db" || cfg.Database.MaxConns != 6 || cfg.Share.Enabled {
+	if err != nil || cfg.Database.URL != "sqlite://explicit.db" || cfg.Database.MaxConns != 6 || cfg.Database.MigrateOnStart || cfg.Share.MaxRecords != 500 {
 		t.Fatalf("explicit config failed: %v", err)
 	}
 	t.Setenv("DATABASE_URL", "sqlite::memory:")
-	t.Setenv("SHARE_ENABLED", "true")
+	t.Setenv("MIGRATE_ON_START", "true")
+	t.Setenv("SHARE_MAX_RECORDS", "2000")
 	t.Setenv("TRUSTED_PROXIES", "127.0.0.1/32, ::1/128")
 	cfg, err = Load(explicit)
-	if err != nil || cfg.Database.URL != "sqlite::memory:" || !cfg.Share.Enabled || len(cfg.Server.TrustedProxies) != 2 {
+	if err != nil || cfg.Database.URL != "sqlite::memory:" || !cfg.Database.MigrateOnStart || cfg.Share.MaxRecords != 2000 || len(cfg.Server.TrustedProxies) != 2 {
 		t.Fatalf("environment override failed: %v", err)
 	}
-	if cfg.Server.ListenAddr != ":13200" || cfg.Share.MaxTotalBytes != 1<<30 || !cfg.Database.MigrateOnStart {
+	if cfg.Server.ListenAddr != ":13200" || cfg.Share.MaxTotalBytes != 1<<30 {
 		t.Fatal("missing defaults")
+	}
+}
+
+func TestLegacyShareEnabledEnvIgnored(t *testing.T) {
+	for _, value := range []string{"false", "true", "invalid"} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("SHARE_ENABLED", value)
+			cfg, err := Load("")
+			if err != nil {
+				t.Fatalf("expected legacy SHARE_ENABLED=%q to be ignored, got %v", value, err)
+			}
+			if cfg.Database.URL != "sqlite:///data/datamorph.db" || cfg.Share.MaxRecords != 10_000 {
+				t.Fatalf("unexpected defaults: %+v", cfg)
+			}
+		})
 	}
 }
 
 func TestInvalidConfig(t *testing.T) {
 	for _, tt := range []struct{ name, input, field string }{
 		{"unknown", "database:\n  credential: secret-value\n", "credential"},
+		{"legacy share enabled", "share:\n  enabled: false\n", "enabled"},
 		{"scheme", "database:\n  url: unsupported://root:secret-value@host/db\n", "DATABASE_URL"},
 		{"proxy", "server:\n  trusted_proxies: [secret-value]\n", "TRUSTED_PROXIES"},
 		{"AI key", "ai:\n  base_url: https://api.example.com/v1\n  api_key: 'secret-value value'\n", "OPENAI_API_KEY"},
