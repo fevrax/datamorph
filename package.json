@@ -12,7 +12,7 @@
     "preview": "pnpm --filter @datamorph/client preview",
     "typecheck": "pnpm --filter @datamorph/client typecheck",
     "format:check": "pnpm --filter @datamorph/client format:check",
-    "test:regressions": "pnpm --filter @datamorph/client test:regressions && node --test .github/tests/*.test.mjs",
+    "test:regressions": "pnpm --filter @datamorph/client test:regressions && node --import tsx --test .github/tests/*.test.mjs packages/share-crypto/src/*.test.ts",
     "dev:desktop": "pnpm --filter @datamorph/client dev:desktop",
     "build:desktop": "pnpm --filter @datamorph/client build:desktop",
     "build:utools": "pnpm --filter @datamorph/client build:utools",

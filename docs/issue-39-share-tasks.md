@@ -160,7 +160,7 @@
   - 支持解析 22 字符 Base64URL 链接 ID 与 32 位小写 hex 库内 ID，执行物理删除并输出明确状态。
   - 补充 ID 解析与删除命令单测。
 
-- [ ] **P2-4 · 实现端到端加解密包 `packages/share-crypto/`**
+- [x] **P2-4 · 实现端到端加解密包 `packages/share-crypto/`**
   - 基于 `@noble/ciphers` 与 `@noble/hashes` 实现（不依赖 `crypto.subtle`，确保局域网 HTTP 非安全上下文可用）：
     - 随机生成 16 字节 `id`、32 字节 `linkKey`、32 字节 `revokeToken`。
     - URL `#<id>.<linkKey>` 与 `#<id>.<linkKey>.p` 编解码与合法性校验。
