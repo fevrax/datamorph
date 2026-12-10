@@ -900,18 +900,14 @@ export async function flushTabStore({
   await (throwOnError ? attempt : writing);
 }
 useTabStore.subscribe((state, previous) => {
-  if (resetting) return;
+  if (resetting || remote) return;
   let changed = false;
   for (const tab of state.tabs) {
     const old = previous.tabs.find((t) => t.key === tab.key);
     if (old !== tab) {
       dirty.add(tab.key);
       changed = true;
-      if (
-        !remote &&
-        state.hydrated &&
-        useSettingsStore.getState().persistentDataEnabled
-      )
+      if (state.hydrated && useSettingsStore.getState().persistentDataEnabled)
         queueBroadcast(tab, old?.revision || 0);
     }
   }
@@ -920,11 +916,7 @@ useTabStore.subscribe((state, previous) => {
       pendingBroadcasts.delete(old.key);
       removed.add(old.key);
       changed = true;
-      if (
-        !remote &&
-        state.hydrated &&
-        useSettingsStore.getState().persistentDataEnabled
-      )
+      if (state.hydrated && useSettingsStore.getState().persistentDataEnabled)
         channel?.postMessage({ windowId, type: "close", key: old.key });
     }
   }
@@ -966,19 +958,26 @@ if (channel)
             uuid: generateUUID(),
             title: incoming.title + " · 冲突副本",
           };
+          remote = false;
           useTabStore.setState({ tabs: [...state.tabs, conflict] });
         } else if (!current) {
           const tabs = [...state.tabs, incoming];
+          saved.set(incoming.key, incoming);
           useTabStore.setState({
             tabs,
             nextKey: nextDefaultTabNumber(tabs, state.nextKey),
           });
         } else {
-          patch(current.key, () => ({ ...incoming, history: current.history }));
+          const merged = { ...incoming, history: current.history };
+          saved.set(current.key, merged);
+          patch(current.key, () => merged);
           const next = nextDefaultTabNumber([incoming], state.nextKey);
           if (next > state.nextKey) useTabStore.setState({ nextKey: next });
         }
-      } else if (message.type === "close") closeKeys([message.key]);
+      } else if (message.type === "close") {
+        saved.delete(message.key);
+        closeKeys([message.key]);
+      }
     } finally {
       remote = false;
     }
