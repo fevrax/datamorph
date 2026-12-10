@@ -23,7 +23,7 @@ func TestSQLiteMigrationsAndLease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { pool.Close() })
+	t.Cleanup(func() { _ = pool.Close() })
 	migration := migrate.Migration{
 		Version: 1,
 		Up:      func(tx *gorm.DB) error { return tx.Migrator().CreateTable(&jobs.Lease{}) },

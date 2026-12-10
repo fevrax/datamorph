@@ -43,7 +43,7 @@ func Open(ctx context.Context, rawURL string, maxConns int, log *slog.Logger) (*
 	pool.SetMaxOpenConns(maxConns)
 	pool.SetMaxIdleConns(maxConns)
 	if err := pool.PingContext(ctx); err != nil {
-		pool.Close()
+		_ = pool.Close()
 		return nil, errors.New("database connection failed")
 	}
 	return conn, nil

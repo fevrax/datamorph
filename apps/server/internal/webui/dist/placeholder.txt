@@ -1,0 +1,1 @@
+Static frontend bundles are copied here during the image build.

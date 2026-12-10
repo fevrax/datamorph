@@ -122,13 +122,13 @@
   - `internal/platform/ratelimit/`：基于 `golang.org/x/time/rate` + `hashicorp/golang-lru/v2` 实现有界内存限流器，支持返回 `retry_after_seconds`。
   - `internal/platform/connectx/`：实现错误映射拦截器（带 `ErrorDetail`）、`protovalidate` 校验拦截器、按方法 + IP 限流拦截器，以及统一响应头 `Cache-Control: no-store`。
 
-- [ ] **P1-8 · 实现 `meta`、`webui`、`aiproxy` 模块并退役 Nginx**
+- [x] **P1-8 · 实现 `meta`、`webui`、`aiproxy` 模块并退役 Nginx**
   - `internal/meta/`：实现 `MetaService.GetServerInfo`（返回版本、`share_enabled`、`share_max_bytes`、`share_ttls`、`min_client_version`）。
   - `internal/webui/`：通过 `embed` 提供 `apps/client/dist`（`/assets/*` `immutable`；`index.html`/`sw.js`/`manifest.webmanifest` `no-store`；SPA 回退 `index.html`）以及 `/s/` 路由挂载点（不走主应用 SPA 回退、不注册 SW）。
   - `internal/aiproxy/`：完整迁移 `docker/40-ai-proxy.sh` 与 `config/aiProxy.ts` 行为（未配置返回 503 JSON、仅暴露 `/api/ai/v1/{responses,chat/completions,models}`、拒绝非法方法 405 与 `Sec-Fetch-Site: cross-site` 403、`OPENAI_MODELS` 静态列表、1 MiB 请求限制、并发与频率 429 限流、剔除 Cookie 并注入 Bearer Key、TLS 校验、15s 连接/120s 读取超时、SSE 无缓冲实时转发），迁移 `docker/ai-proxy.test.mjs` 与 `config/aiProxy.test.ts` 全部测试场景为 Go 测试。
   - 删除 `nginx.conf`、`docker/40-ai-proxy.sh`、`docker/ai-proxy.test.mjs`、`config/aiProxy.ts`、`config/aiProxy.test.ts`；配置 `apps/client/vite.config.ts` 在本地开发时将 `/api` 和 `/s` 代理至 `http://127.0.0.1:13200`。
 
-- [ ] **P1-9 · 实现 `internal/app` 组合根与 `cmd/datamorph` CLI**
+- [x] **P1-9 · 实现 `internal/app` 组合根与 `cmd/datamorph` CLI**
   - 实现 `internal/app/`：按配置装配 DB（`SHARE_ENABLED=false` 时跳过 DB 初始化）、启动自动迁移（`MIGRATE_ON_START=true`）、路由挂载（`/`、`/s/`、`/api/ai/v1/*`、`/api/` Connect、`grpchealth`、可选 `grpcreflect`、`/healthz`、`/readyz`）、启用 h2c HTTP Server 及优雅停机。
   - 实现 `apps/server/cmd/datamorph/main.go` 子命令：`serve`、`migrate up`、`migrate status`、`share delete <id>`（P2 接通删除逻辑）、`version`。
   - 在根目录 `package.json` 补充 `dev:server`、`db:up` 等本地开发脚本。

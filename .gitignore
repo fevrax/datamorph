@@ -56,3 +56,6 @@ bun.lockb
 /apps/client/dist-utools/
 
 /data/
+!/apps/server/internal/webui/dist/
+/apps/server/internal/webui/dist/*
+!/apps/server/internal/webui/dist/placeholder.txt

@@ -22,7 +22,7 @@ func TestSQLite(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { pool.Close() })
+			t.Cleanup(func() { _ = pool.Close() })
 			if pool.Stats().MaxOpenConnections != 1 {
 				t.Fatal("SQLite connection pool must be limited to one connection")
 			}

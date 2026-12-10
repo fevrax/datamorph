@@ -77,7 +77,7 @@ func decodeFile(path string, cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("CONFIG_FILE: %w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	decoder := yaml.NewDecoder(file)
 	decoder.KnownFields(true)
 	if err := decoder.Decode(cfg); err != nil && !errors.Is(err, io.EOF) {
@@ -152,7 +152,7 @@ func (c *Config) applyEnv() error {
 }
 
 var (
-	aiURL   = regexp.MustCompile(`^https://[a-zA-Z0-9][a-zA-Z0-9.-]*(/[a-zA-Z0-9/_-]*)?$`)
+	aiURL   = regexp.MustCompile(`^https://[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?(/[a-zA-Z0-9/_-]*)?$`)
 	aiKey   = regexp.MustCompile(`^[a-zA-Z0-9._~+/-]+$`)
 	aiModel = regexp.MustCompile(`^[a-zA-Z0-9._:/@+-]+$`)
 )
@@ -182,6 +182,9 @@ func (c *Config) validate() error {
 	c.AI.BaseURL = strings.TrimRight(c.AI.BaseURL, "/")
 	if c.AI.BaseURL != "" && !aiURL.MatchString(c.AI.BaseURL) {
 		return errors.New("OPENAI_BASE_URL: expected an HTTPS API base URL")
+	}
+	if c.AI.APIKey != "" && c.AI.BaseURL == "" {
+		return errors.New("OPENAI_BASE_URL: required when OPENAI_API_KEY is set")
 	}
 	if c.AI.APIKey != "" && !aiKey.MatchString(c.AI.APIKey) {
 		return errors.New("OPENAI_API_KEY: invalid key format")

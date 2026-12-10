@@ -45,7 +45,7 @@ func TestInvalidConfig(t *testing.T) {
 		{"unknown", "database:\n  credential: secret-value\n", "credential"},
 		{"scheme", "database:\n  url: unsupported://root:secret-value@host/db\n", "DATABASE_URL"},
 		{"proxy", "server:\n  trusted_proxies: [secret-value]\n", "TRUSTED_PROXIES"},
-		{"AI key", "ai:\n  api_key: 'secret-value value'\n", "OPENAI_API_KEY"},
+		{"AI key", "ai:\n  base_url: https://api.example.com/v1\n  api_key: 'secret-value value'\n", "OPENAI_API_KEY"},
 		{"AI URL", "ai:\n  base_url: http://secret-value\n", "OPENAI_BASE_URL"},
 		{"type error", "database:\n  max_conns: secret-value\n", "CONFIG_FILE"},
 	} {

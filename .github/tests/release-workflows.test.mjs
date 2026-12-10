@@ -150,7 +150,7 @@ test('Docker frontend build receives the same version and final SHA as the image
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
-  const builder = read('deploy/Dockerfile').split('FROM nginx:alpine')[0];
+  const builder = read('deploy/Dockerfile').split('FROM --platform=')[0];
   for (const name of ['APP_VERSION', 'APP_COMMIT_SHA', 'APP_BUILD_TIME']) {
     assert.ok(builder.includes(`ARG ${name}\n`));
     assert.ok(builder.includes(`${name}="$${name}"`));

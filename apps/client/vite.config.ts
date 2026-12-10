@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { defineConfig, loadEnv, type ConfigEnv } from "vite";
-import { siteAIProxy } from "./config/aiProxy";
+import { defineConfig, type ConfigEnv } from "vite";
 import { readAppBuildInfo } from "./config/appBuildInfo";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -20,7 +19,7 @@ function readBuildTarget() {
   return target;
 }
 
-const configForTarget = ({ mode, command }: ConfigEnv, target: string) => ({
+const configForTarget = ({ command }: ConfigEnv, target: string) => ({
   define: {
     __BUILD_TARGET__: JSON.stringify(target),
     __APP_BUILD_INFO__: JSON.stringify(readAppBuildInfo(process.env, command)),
@@ -60,6 +59,12 @@ const configForTarget = ({ mode, command }: ConfigEnv, target: string) => ({
       port: 1420,
       strictPort: true,
     }),
+    ...(target === "web" && {
+      proxy: {
+        "/api/": "http://127.0.0.1:13200",
+        "^/s(?:/|$)": "http://127.0.0.1:13200",
+      },
+    }),
     watch: {
       ignored: [
         "**/artifacts/**",
@@ -87,17 +92,6 @@ const configForTarget = ({ mode, command }: ConfigEnv, target: string) => ({
   },
   base: "./",
   plugins: [
-    ...(command === "serve" && target === "web"
-      ? [
-          siteAIProxy(
-            loadEnv(
-              mode,
-              fileURLToPath(new URL("../../", import.meta.url)),
-              "OPENAI_",
-            ),
-          ),
-        ]
-      : []),
     {
       name: "utools-manifests",
       apply: "build",

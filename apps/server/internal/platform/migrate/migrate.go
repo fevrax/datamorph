@@ -31,7 +31,7 @@ func New(ctx context.Context, db *gorm.DB, migrations ...Migration) (*Engine, er
 	if err != nil {
 		return nil, err
 	}
-	engine := &Engine{pool: pool, mysql: db.Dialector.Name() == "mysql"}
+	engine := &Engine{pool: pool, mysql: db.Name() == "mysql"}
 	if len(migrations) == 0 {
 		return engine, nil
 	}
@@ -42,7 +42,7 @@ func New(ctx context.Context, db *gorm.DB, migrations ...Migration) (*Engine, er
 	}
 	options := []goose.ProviderOption{goose.WithDisableGlobalRegistry(true), goose.WithGoMigrations(registered...)}
 	var dialect goose.Dialect
-	switch db.Dialector.Name() {
+	switch db.Name() {
 	case "sqlite":
 		dialect = goose.DialectSQLite3
 		var sequence int

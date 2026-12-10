@@ -12,7 +12,7 @@
     "preview": "pnpm --filter @datamorph/client preview",
     "typecheck": "pnpm --filter @datamorph/client typecheck",
     "format:check": "pnpm --filter @datamorph/client format:check",
-    "test:regressions": "pnpm --filter @datamorph/client test:regressions && node --test .github/tests/*.test.mjs docker/*.test.mjs",
+    "test:regressions": "pnpm --filter @datamorph/client test:regressions && node --test .github/tests/*.test.mjs",
     "dev:desktop": "pnpm --filter @datamorph/client dev:desktop",
     "build:desktop": "pnpm --filter @datamorph/client build:desktop",
     "build:utools": "pnpm --filter @datamorph/client build:utools",
@@ -21,7 +21,9 @@
     "tauri": "pnpm --dir apps/desktop exec tauri",
     "package:mac": "node scripts/desktop/packageMac.mjs",
     "semantic-release": "semantic-release",
-    "gen": "buf generate"
+    "gen": "buf generate",
+    "dev:server": "DATABASE_URL=\"${DATABASE_URL:-sqlite://../../data/datamorph.db}\" go -C apps/server run ./cmd/datamorph serve",
+    "db:up": "docker compose -f deploy/docker-compose.dev.yml --profile postgres up -d --wait postgres"
   },
   "devDependencies": {
     "@bufbuild/buf": "^1.76.0",

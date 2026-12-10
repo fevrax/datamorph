@@ -1,26 +1,28 @@
-FROM node:20-slim AS builder
+FROM node:22-slim AS frontend
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
-
 WORKDIR /app
 COPY . .
-
 RUN pnpm install --frozen-lockfile
-# Release metadata is public and is baked into the static frontend, not read at runtime.
 ARG APP_VERSION
 ARG APP_COMMIT_SHA
 ARG APP_BUILD_TIME
 RUN APP_VERSION="$APP_VERSION" APP_COMMIT_SHA="$APP_COMMIT_SHA" APP_BUILD_TIME="$APP_BUILD_TIME" pnpm build
 
-FROM nginx:alpine
+FROM --platform=$BUILDPLATFORM golang:1.25 AS server
+WORKDIR /app
+COPY apps/server/go.mod apps/server/go.sum ./
+RUN go mod download
+COPY apps/server/ ./
+COPY --from=frontend /app/apps/client/dist/ ./internal/webui/dist/client/
+ARG TARGETOS
+ARG TARGETARCH
+ARG APP_VERSION
+RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w -X main.version=${APP_VERSION:-dev}" -o /out/datamorph ./cmd/datamorph && mkdir /data
 
-COPY --from=builder /app/apps/client/dist /usr/share/nginx/html
-
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY docker/40-ai-proxy.sh /docker-entrypoint.d/40-ai-proxy.sh
-RUN chmod +x /docker-entrypoint.d/40-ai-proxy.sh
-
-EXPOSE 80
-
-CMD ["nginx", "-g", "daemon off;"]
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=server /out/datamorph /datamorph
+COPY --from=server --chown=65532:65532 /data /data
+EXPOSE 13200
+ENTRYPOINT ["/datamorph", "serve"]
