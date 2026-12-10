@@ -1,3 +1,10 @@
+# [2.17.0](https://github.com/fevrax/datamorph/compare/v2.16.0...v2.17.0) (2026-12-10)
+
+
+### Features
+
+* **share:** remove share toggle and always enable sharing ([#64](https://github.com/fevrax/datamorph/issues/64)) ([3b79d60](https://github.com/fevrax/datamorph/commit/3b79d60451149b22696a587c004b42222cabb303))
+
 # [2.16.0](https://github.com/fevrax/datamorph/compare/v2.15.1...v2.16.0) (2026-12-10)
 
 
