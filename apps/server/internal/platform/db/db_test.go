@@ -1,0 +1,59 @@
+package db
+
+import (
+	"path/filepath"
+	"testing"
+
+	mysqlDriver "github.com/go-sql-driver/mysql"
+	"gorm.io/driver/mysql"
+)
+
+func TestSQLite(t *testing.T) {
+	for _, tt := range []struct{ name, url, journal string }{
+		{"memory", "sqlite::memory:", "memory"},
+		{"file", "sqlite://" + filepath.Join(t.TempDir(), "nested path", "data#test.db"), "wal"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			conn, err := Open(t.Context(), tt.url, 10, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pool, err := conn.DB()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { pool.Close() })
+			if pool.Stats().MaxOpenConnections != 1 {
+				t.Fatal("SQLite connection pool must be limited to one connection")
+			}
+			for key, want := range map[string]string{"journal_mode": tt.journal, "busy_timeout": "5000", "foreign_keys": "1"} {
+				var got string
+				if err := pool.QueryRowContext(t.Context(), "PRAGMA "+key).Scan(&got); err != nil || got != want {
+					t.Fatalf("PRAGMA %s = %q, want %q (error %v)", key, got, want, err)
+				}
+			}
+		})
+	}
+}
+
+func TestDialectRouting(t *testing.T) {
+	for link, want := range map[string]string{
+		"postgres://localhost/data":                              "postgres",
+		"postgresql://localhost/data":                            "postgres",
+		"mysql://user:p%40ss@[::1]/db?parseTime=false&loc=Local": "mysql",
+	} {
+		dialect, err := dialector(link)
+		if err != nil || dialect.Name() != want {
+			t.Fatalf("dialect routing: want %s, got %v with %v", want, dialect, err)
+		}
+		if d, ok := dialect.(*mysql.Dialector); ok {
+			cfg, err := mysqlDriver.ParseDSN(d.DSN)
+			if err != nil || cfg.Addr != "[::1]:3306" || cfg.Passwd != "p@ss" || !cfg.ParseTime || cfg.Loc.String() != "UTC" {
+				t.Fatalf("unexpected translated MySQL configuration: %v", err)
+			}
+		}
+	}
+	if _, err := dialector("unsupported://localhost/data"); err == nil {
+		t.Fatal("unsupported schemes must be rejected")
+	}
+}

@@ -105,7 +105,7 @@
   - 实现启动期严格校验（非法 `DATABASE_URL` scheme、未知 YAML 字段、非法 `TRUSTED_PROXIES` CIDR、非法 AI 上游配置立即报错退出并指出字段名）与 `DATABASE_URL`/密钥脱敏输出。
   - 编写 `apps/server/config.example.yaml` 及完整配置优先级/校验单元测试。
 
-- [ ] **P1-5 · 实现多数据库基础层（`internal/platform/db/`）**
+- [x] **P1-5 · 实现多数据库基础层（`internal/platform/db/`）**
   - 按 `DATABASE_URL` scheme 自动路由驱动：
     - `sqlite://` / `sqlite::memory:`（默认）：`github.com/glebarez/sqlite`（纯 Go 无 CGO），自动创建父目录、启用 `WAL`、`busy_timeout=5000`、`foreign_keys=ON`，固定 `MaxOpenConns(1)`。
     - `postgres://` / `postgresql://`：`gorm.io/driver/postgres`（pgx v5），按 `DB_MAX_CONNS` 配置连接池。
