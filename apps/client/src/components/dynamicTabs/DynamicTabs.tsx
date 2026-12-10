@@ -1,7 +1,4 @@
-import type { GetServerInfoResponse } from "@datamorph/api";
-import { MyShares, ShareDialog } from "@/features/share/ShareDialogs";
-import { probeShareSite } from "@/features/share/shareClient";
-import { shareSite } from "@/features/share/serverUrl";
+import { MyShares } from "@/features/share/ShareDialogs";
 import { errorText } from "@/i18n/diagnostics";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
@@ -60,6 +57,7 @@ export interface DynamicTabsProps {
   ref?: React.Ref<DynamicTabsRef>;
   onSwitch: (key: string) => void;
   onClose?: (keys: string[]) => void;
+  onShare?: (key: string) => void;
   onUrlRefresh?: (key: string) => void;
 }
 const AI_TITLE_REVEAL_MS = 600;
@@ -78,41 +76,14 @@ function DynamicTabs({
   onSwitch,
   onClose,
   onUrlRefresh,
+  onShare,
 }: DynamicTabsProps) {
   useLocale();
   const tabs = useTabMetadata();
   const namingTabs = useNamingTabKeys();
   const active = useTabStore((s) => s.activeTabKey);
   const { newTabShortcut, closeTabShortcut } = useSettingsStore();
-  const configuredSite = useSettingsStore((state) => state.shareSite);
-  const site = shareSite(configuredSite);
-  const [shareInfo, setShareInfo] = useState<{
-    site: string;
-    info: GetServerInfoResponse;
-  }>();
-  const [shareTab, setShareTab] = useState<string>();
   const [myShares, setMyShares] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    const probe = () =>
-      void probeShareSite(site, controller.signal)
-        .then((info) => {
-          if (!controller.signal.aborted) setShareInfo({ site, info });
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) setShareInfo(undefined);
-        });
-    probe();
-    window.addEventListener("online", probe);
-    return () => {
-      controller.abort();
-      window.removeEventListener("online", probe);
-    };
-  }, [site]);
-  const availableShare =
-    shareInfo?.site === site && shareInfo.info.shareEnabled
-      ? shareInfo.info
-      : undefined;
   const root = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -438,7 +409,7 @@ function DynamicTabs({
                 >
                   {[
                     [t("重命名"), () => open("rename", tab.key)],
-                    ...(availableShare &&
+                    ...(onShare &&
                     tab.kind === "document" &&
                     tab.view !== "diff"
                       ? [
@@ -446,7 +417,7 @@ function DynamicTabs({
                             t("分享文档"),
                             () => {
                               openingDialogRef.current = true;
-                              setShareTab(tab.key);
+                              onShare(tab.key);
                             },
                           ],
                         ]
@@ -552,14 +523,6 @@ function DynamicTabs({
           </DropdownMenu>
         </Dropdown>
       </div>
-      {shareTab && availableShare && (
-        <ShareDialog
-          tabKey={shareTab}
-          site={site}
-          info={availableShare}
-          onClose={() => setShareTab(undefined)}
-        />
-      )}
       {myShares && <MyShares onClose={() => setMyShares(false)} />}
       <Modal isOpen={!!dialog} onClose={closeDialog}>
         <ModalContent

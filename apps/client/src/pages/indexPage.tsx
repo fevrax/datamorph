@@ -1,3 +1,7 @@
+import type { GetServerInfoResponse } from "@datamorph/api";
+import { ShareDialog } from "@/features/share/ShareDialogs";
+import { probeShareSite } from "@/features/share/shareClient";
+import { shareSite } from "@/features/share/serverUrl";
 import { saveFile } from "@/platform";
 import { errorText } from "@/i18n/diagnostics";
 import { t } from "@/i18n";
@@ -41,6 +45,7 @@ import {
   Trash2,
   History,
   Sparkles,
+  Share2,
   X,
   Upload,
 } from "lucide-react";
@@ -219,10 +224,12 @@ function DocumentWorkspace({
   tabKey,
   onImportUrl,
   onImportBase64,
+  onShare,
 }: {
   tabKey: string;
   onImportUrl: () => void;
   onImportBase64: () => void;
+  onShare?: () => void;
 }) {
   useLocale();
   const tab = useTabStore((s) => s.getTabByKey(tabKey))!;
@@ -395,6 +402,16 @@ function DocumentWorkspace({
             ) : undefined
           }
           actions={[
+            ...(onShare && view !== "diff"
+              ? [
+                  {
+                    key: "share",
+                    label: t("分享文档"),
+                    icon: Share2,
+                    onPress: onShare,
+                  },
+                ]
+              : []),
             {
               key: "ai",
               label: t("AI 助手"),
@@ -819,6 +836,35 @@ export default function IndexPage() {
   const { toolId } = useParams();
   const [dragging, setDragging] = useState(false);
   const tabsRef = useRef<DynamicTabsRef>(null);
+  const configuredSite = useSettingsStore((state) => state.shareSite);
+  const site = shareSite(configuredSite);
+  const [shareInfo, setShareInfo] = useState<{
+    site: string;
+    info: GetServerInfoResponse;
+  }>();
+  const [shareTab, setShareTab] = useState<string>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const probe = () =>
+      void probeShareSite(site, controller.signal)
+        .then((info) => {
+          if (!controller.signal.aborted) setShareInfo({ site, info });
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setShareInfo(undefined);
+        });
+    probe();
+    window.addEventListener("online", probe);
+    return () => {
+      controller.abort();
+      window.removeEventListener("online", probe);
+    };
+  }, [site]);
+  const availableShare =
+    shareInfo?.site === site && shareInfo.info.shareEnabled
+      ? shareInfo.info
+      : undefined;
+
   useEffect(() => {
     void useTabStore.getState().syncTabStore();
   }, []);
@@ -852,13 +898,18 @@ export default function IndexPage() {
         void importFiles(Array.from(event.dataTransfer.files));
       }}
     >
-      <DynamicTabs ref={tabsRef} onSwitch={onTabSwitch} />
+      <DynamicTabs
+        ref={tabsRef}
+        onSwitch={onTabSwitch}
+        onShare={availableShare ? setShareTab : undefined}
+      />
       {!hydrated || !ready ? (
         <Loading />
       ) : tab?.kind === "document" ? (
         <DocumentWorkspace
           key={tab.key}
           tabKey={tab.key}
+          onShare={availableShare ? () => setShareTab(tab.key) : undefined}
           onImportUrl={() => tabsRef.current?.openImportDialog("url")}
           onImportBase64={() => tabsRef.current?.openImportDialog("base64")}
         />
@@ -877,6 +928,14 @@ export default function IndexPage() {
             <div className="p-8 text-muted-foreground">{t("未找到工具")}</div>
           )}
         </Suspense>
+      )}
+      {shareTab && availableShare && (
+        <ShareDialog
+          tabKey={shareTab}
+          site={site}
+          info={availableShare}
+          onClose={() => setShareTab(undefined)}
+        />
       )}
       {dragging && (
         <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center border-2 border-dashed border-primary bg-background/90 text-primary">
