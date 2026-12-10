@@ -152,3 +152,55 @@ test("failed reads return typed errors without ciphertext or expiry", async ({
       expect(Number(response.headers()["retry-after"])).toBeGreaterThan(0);
   }
 });
+
+test("changing the default share site keeps revocation on the original site", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const original = new URL(baseURL!).origin;
+  const replacement = "https://replacement.datamorph.test";
+  // Supply the host marker so the browser can exercise the desktop-style site picker.
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "utools", { value: { onPluginEnter() {} } }),
+  );
+  await page.route("https://data.ssooai.com/**", (route) => route.abort());
+  await page.route(`${replacement}/**`, (route) => route.abort());
+  await page.goto("/");
+
+  async function selectSite(site: string) {
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page
+      .getByRole("textbox", { name: "分享服务地址", exact: true })
+      .fill(site);
+    await page.getByRole("button", { name: "保存分享服务地址" }).click();
+    await page.getByRole("button", { name: "编辑器", exact: true }).click();
+  }
+
+  await selectSite(original);
+  await page.getByRole("button", { name: "分享文档", exact: true }).click();
+  await page.getByRole("button", { name: "创建分享" }).click();
+  const link = await page.getByLabel("分享链接").inputValue();
+  expect(new URL(link).origin).toBe(original);
+  await page.keyboard.press("Escape");
+  await selectSite(replacement);
+  await expect(
+    page.getByRole("button", { name: "分享文档", exact: true }),
+  ).toHaveCount(0);
+
+  const viewer = await context.newPage();
+  await viewer.goto(link);
+  await expect(viewer.locator("#document")).toBeVisible();
+  await page.getByRole("button", { name: "导入与新建" }).click();
+  await page.getByRole("menuitem", { name: "我的分享" }).click();
+  const revoked = page.waitForResponse((response) =>
+    response.url().endsWith("/RevokeShare"),
+  );
+  await page.getByRole("button", { name: "撤销分享" }).click();
+  const response = await revoked;
+  expect(new URL(response.url()).origin).toBe(original);
+  expect(response.ok()).toBe(true);
+  await expect(page.getByText("暂无本地分享记录。")).toBeVisible();
+  await viewer.reload();
+  await expect(viewer.getByRole("status")).toHaveText("此分享已失效。");
+});
