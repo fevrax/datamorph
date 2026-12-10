@@ -1,9 +1,20 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const createPath = "**/api/datamorph.share.v1.ShareService/CreateShare";
+
+async function openShareDialog(page: Page) {
+  await expect(async () => {
+    await page.getByRole("tab", { selected: true }).click({ button: "right" });
+    const item = page.getByRole("menuitem", { name: "分享文档" });
+    if (!(await item.isVisible())) await page.keyboard.press("Escape");
+    await expect(item).toBeVisible({ timeout: 400 });
+  }).toPass({ timeout: 10_000 });
+  await page.getByRole("menuitem", { name: "分享文档" }).click();
+  return page.getByRole("dialog", { name: "分享文档" });
+}
 
 test("shares an encrypted snapshot, replays a lost response and revokes the saved link", async ({
   page,
@@ -53,13 +64,7 @@ test("shares an encrypted snapshot, replays a lost response and revokes the save
     await route.continue();
   });
 
-  await expect(async () => {
-    await page.getByRole("tab", { selected: true }).click({ button: "right" });
-    const item = page.getByRole("menuitem", { name: "分享文档" });
-    if (!(await item.isVisible())) await page.keyboard.press("Escape");
-    await expect(item).toBeVisible({ timeout: 400 });
-  }).toPass({ timeout: 10_000 });
-  await page.getByRole("menuitem", { name: "分享文档" }).click();
+  await openShareDialog(page);
   await page.getByLabel("需要密码").check();
   await page.getByLabel("分享密码").fill("文档检验");
   await page.getByRole("button", { name: "创建分享" }).click();
@@ -92,6 +97,71 @@ test("shares an encrypted snapshot, replays a lost response and revokes the save
   await viewer.getByLabel("分享密码").fill("文档检验");
   await viewer.getByRole("button", { name: "查看文档" }).click();
   await expect(viewer.getByRole("status")).toHaveText("此分享已失效。");
+});
+
+test("the editor share dialog adapts to narrow screens and supports clipboard recovery", async ({
+  page,
+  context,
+}, testInfo) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  const editor = page.locator(".monaco-editor textarea.inputarea").first();
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText('{"project":"Datamorph","status":"demo"}');
+  const dialog = await openShareDialog(page);
+  await dialog.getByRole("button", { name: "创建分享" }).click();
+  const input = dialog.getByLabel("分享链接");
+  const copy = dialog.getByRole("button", { name: "复制链接" });
+  const expiry = dialog.getByText(/^到期时间/);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute("readonly", "");
+  const link = await input.inputValue();
+  expect(link).toMatch(/\/s\/#.+/);
+  const desktopInput = (await input.boundingBox())!;
+  const desktopButton = (await copy.boundingBox())!;
+  expect(desktopButton.x).toBeGreaterThan(desktopInput.x + desktopInput.width);
+  expect(Math.abs(desktopButton.y - desktopInput.y)).toBeLessThan(4);
+
+  await page.keyboard.press("Tab");
+  await expect(copy).toBeFocused();
+  await page.screenshot({
+    path: testInfo.outputPath("share-dialog-desktop.png"),
+  });
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("button", { name: "已复制" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  await expect(copy).toBeVisible();
+
+  await page.setViewportSize({ width: 375, height: 667 });
+  const mobileInput = (await input.boundingBox())!;
+  const mobileButton = (await copy.boundingBox())!;
+  expect(mobileButton.y).toBeGreaterThan(mobileInput.y + mobileInput.height);
+  expect(mobileButton.x + mobileButton.width).toBeLessThan(375);
+  expect((await expiry.boundingBox())!.y).toBeGreaterThan(
+    mobileButton.y + mobileButton.height,
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("share-dialog-mobile.png"),
+  });
+
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => {
+      throw new Error("Clipboard unavailable");
+    };
+    document.execCommand = () => false;
+  });
+  await copy.press("Enter");
+  await expect(dialog.getByRole("status")).toHaveText("复制失败，请手动复制");
+  await expect(copy).toBeVisible();
+  await expect(input).toBeFocused();
+  expect(
+    await input.evaluate((el: HTMLInputElement) =>
+      el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0),
+    ),
+  ).toBe(link);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 });
 
 test("the service worker does not substitute the editor for offline share or API navigation", async ({

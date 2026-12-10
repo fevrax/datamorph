@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   AppError,
   ErrorReason,
@@ -7,6 +7,7 @@ import {
 } from "@datamorph/api";
 import {
   Button,
+  Input,
   Modal,
   ModalContent,
   ModalHeader,
@@ -73,7 +74,32 @@ export function ShareDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<ShareRecord>();
+  const [copyStatus, setCopyStatus] = useState<"copied" | "failed">();
+  const linkId = useId();
+  const linkInput = useRef<HTMLInputElement>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tab = useTabStore.getState().getTabByKey(tabKey);
+
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+
+  useEffect(() => {
+    if (result) linkInput.current?.focus();
+  }, [result]);
+
+  async function copyLink(link: string) {
+    const copied = await copyToClipboard(link, "", "");
+    const input = linkInput.current;
+    if (!input) return;
+
+    clearTimeout(copyTimer.current);
+    setCopyStatus(copied ? "copied" : "failed");
+    if (copied) {
+      copyTimer.current = setTimeout(() => setCopyStatus(undefined), 1800);
+    } else {
+      input.focus();
+      input.select();
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -118,25 +144,40 @@ export function ShareDialog({
         <ModalHeader>{t("分享文档")}</ModalHeader>
         <ModalBody>
           {result ? (
-            <>
-              <label className="grid gap-1">
+            <div className="grid gap-2 pb-3">
+              <label htmlFor={linkId} className="text-xs font-medium">
                 {t("分享链接")}
-                <input
-                  className="rounded border bg-background p-2"
+              </label>
+              <div className="flex flex-col gap-2 min-[540px]:flex-row">
+                <Input
+                  id={linkId}
+                  ref={linkInput}
+                  className="min-[540px]:flex-1"
+                  classNames={{ inputWrapper: "min-h-9" }}
                   readOnly
                   value={result.link}
                   onFocus={(event) => event.currentTarget.select()}
                 />
-              </label>
-              <p>
+                <Button
+                  color="primary"
+                  className="min-w-28 shrink-0"
+                  onPress={() => void copyLink(result.link)}
+                >
+                  {copyStatus === "copied" ? t("已复制") : t("复制链接")}
+                </Button>
+              </div>
+              <p className="text-sm text-muted-foreground">
                 {t("到期时间 {0}", {
                   0: new Date(result.expiresAt).toLocaleString(locale),
                 })}
               </p>
-              <Button onPress={() => void copyToClipboard(result.link)}>
-                {t("复制链接")}
-              </Button>
-            </>
+              <div role="status" className="text-sm text-muted-foreground">
+                {copyStatus === "copied" && (
+                  <span className="sr-only">{t("已复制到剪贴板")}</span>
+                )}
+                {copyStatus === "failed" && t("复制失败，请手动复制")}
+              </div>
+            </div>
           ) : (
             <form className="grid gap-3" onSubmit={submit}>
               <p className="break-all">{tab && getTabDisplayTitle(tab)}</p>
