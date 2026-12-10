@@ -6,11 +6,11 @@ import {
 
 export class AppError extends Error {
   constructor(
-    cause: ConnectError,
+    readonly cause: ConnectError,
     readonly reason: ErrorReason,
     readonly metadata: Readonly<Record<string, string>>,
   ) {
-    super(cause.rawMessage, { cause });
+    super(cause.rawMessage);
     this.name = "AppError";
   }
 

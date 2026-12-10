@@ -26,6 +26,8 @@ export type MonacoEditorCDN = "local" | "cdn";
 // 全局设置状态接口
 export interface SettingsState {
   locale?: Locale;
+  shareSite?: string;
+  setShareSite: (site: string) => Promise<void>;
   setInterfaceLocale: (locale: Locale) => Promise<void>;
   // 侧边栏展开状态
   expandSidebar: boolean;
@@ -83,6 +85,11 @@ export const useSettingsStore = create<SettingsState>()(
     devtools(
       (set) => ({
         locale: undefined,
+        shareSite: undefined,
+        setShareSite: async (shareSite) => {
+          set({ shareSite });
+          await flushSettingsStore().catch(reportSettingsSaveError);
+        },
         setInterfaceLocale: async (locale) => {
           set({ locale });
           await flushSettingsStore().catch(reportSettingsSaveError);
@@ -174,6 +181,7 @@ const timeout = 1000;
 
 const getPersistedSettings = (settings: SettingsState) => ({
   locale: settings.locale,
+  shareSite: settings.shareSite,
   expandSidebar: settings.expandSidebar,
   monacoEditorCDN: settings.monacoEditorCDN,
   chatStyle: settings.chatStyle,

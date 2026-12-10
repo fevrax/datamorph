@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "type": "module",
   "dependencies": {
+    "@connectrpc/connect": "^2.1.1",
+    "@datamorph/api": "workspace:^",
+    "@datamorph/share-crypto": "workspace:^",
     "@iarna/toml": "^2.2.5",
     "@monaco-editor/react": "4.7.0",
     "@tanstack/react-virtual": "^3.13.12",

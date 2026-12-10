@@ -32,6 +32,7 @@ import { useTabStore } from "@/store/useTabStore";
 import { storage } from "@/lib/indexedDBStore";
 import { useOpenAIConfigStore } from "@/store/useOpenAIConfigStore";
 import { normalizeLocale } from "@/i18n/locale";
+import { clearShares } from "@/features/share/shareStore";
 
 /**
  * 通用设置（Apple 系统风）：按「外观 / 编辑器 / 数据 / 危险操作」分组。
@@ -85,8 +86,10 @@ export function GeneralSettings() {
   const removeStore = async () => {
     await useTabStore.getState().clearUserData();
     await storage.clear();
+    await clearShares();
     useSettingsStore.setState({
       locale: undefined,
+      shareSite: undefined,
       expandSidebar: true,
       imageDecoderEnabled: true,
       embeddedJsonDecoderEnabled: true,
