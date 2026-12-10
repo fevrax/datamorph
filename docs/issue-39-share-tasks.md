@@ -144,7 +144,7 @@
 
 > **里程碑目标**：完成后端 `share` 模块、跨端加密包、独立查看页 `/s/`、三端客户端分享与管理体验、完整 CI 矩阵与全量验收测试。
 
-- [ ] **P2-1 · 编写版本化数据库迁移 `00001_init.go` 与三库迁移测试**
+- [x] **P2-1 · 编写版本化数据库迁移 `00001_init.go` 与三库迁移测试**
   - 创建 `apps/server/internal/migrations/registry.go` 与 `00001_init.go`：使用独立冻结快照结构体 `shareV1`（`shares` 表 + `idx_shares_expires_at` 索引）与 `jobLeaseV1`（`job_leases` 表），通过 GORM `Migrator` 实现 `Up` / `Down`。
   - 编写跨三库迁移集成测试（SQLite 内存库 + `testcontainers-go` PostgreSQL 17 + `testcontainers-go` MySQL 8）：覆盖空库升级、重复执行幂等、`Down` 回滚与再次 `Up`。
 

@@ -17,6 +17,7 @@ import (
 	"github.com/fevrax/datamorph/apps/server/internal/config"
 	"github.com/fevrax/datamorph/apps/server/internal/gen/datamorph/meta/v1/metav1connect"
 	"github.com/fevrax/datamorph/apps/server/internal/meta"
+	"github.com/fevrax/datamorph/apps/server/internal/migrations"
 	"github.com/fevrax/datamorph/apps/server/internal/platform/connectx"
 	"github.com/fevrax/datamorph/apps/server/internal/platform/db"
 	"github.com/fevrax/datamorph/apps/server/internal/platform/httpx"
@@ -25,7 +26,7 @@ import (
 )
 
 func Migrations(ctx context.Context, conn *gorm.DB) (*migrate.Engine, error) {
-	return migrate.New(ctx, conn)
+	return migrate.New(ctx, conn, migrations.All()...)
 }
 
 func New(ctx context.Context, cfg config.Config, log *slog.Logger, version string) (http.Handler, func(), error) {
