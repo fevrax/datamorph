@@ -16,7 +16,39 @@ async function openShareDialog(page: Page) {
   return page.getByRole("dialog", { name: "分享文档" });
 }
 
-test("shares an encrypted snapshot, replays a lost response and revokes the saved link", async ({
+async function readActiveEditorContent(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const monacoRef = (
+      window as Window & {
+        monaco?: {
+          editor: {
+            getEditors: () => { getValue: () => string }[];
+          };
+        };
+      }
+    ).monaco;
+    const editor = monacoRef?.editor.getEditors()[0];
+    if (editor) return editor.getValue();
+    return "";
+  });
+}
+
+async function waitForEditorValue(page: Page, expected: string) {
+  await expect
+    .poll(async () => {
+      const value = await readActiveEditorContent(page);
+      if (value) return value;
+      return (
+        (await page
+          .locator(".monaco-editor .view-lines")
+          .first()
+          .innerText()) ?? ""
+      );
+    })
+    .toContain(expected);
+}
+
+test("shares an encrypted snapshot, replays a lost response, opens into an editor tab, and revokes the saved link", async ({
   page,
   context,
 }) => {
@@ -77,26 +109,72 @@ test("shares an encrypted snapshot, replays a lost response and revokes the save
   await page.keyboard.press("Escape");
   await editor.focus();
   await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.insertText('{"note":"后来修改"}');
+  const modified = '{"note":"后来修改"}';
+  await page.keyboard.insertText(modified);
+  // Wait for auto-save of the existing tab before opening the share link in another page.
+  await expect(page.getByText("已保存")).toBeVisible();
+
   const viewer = await context.newPage();
+  const failedAssets: string[] = [];
+  viewer.on("response", (response) => {
+    if (
+      response.status() >= 400 &&
+      !response.url().includes("/api/datamorph.share.v1.ShareService/ReadShare")
+    ) {
+      failedAssets.push(`${response.status()} ${response.url()}`);
+    }
+  });
   await viewer.goto(link);
-  await viewer.getByLabel("分享密码").fill("错误密码");
-  await viewer.getByRole("button", { name: "查看文档" }).click();
-  await expect(viewer.getByRole("status")).toHaveText("密码错误，请重试。");
-  await expect(viewer.locator("#content")).toBeHidden();
-  await viewer.getByLabel("分享密码").fill("文档检验");
-  await viewer.getByRole("button", { name: "查看文档" }).click();
-  await expect(viewer.locator("#content")).toHaveText(snapshot);
+  const unlockDialog = viewer.getByRole("dialog", { name: "打开分享文档" });
+  await expect(unlockDialog).toBeVisible();
+  await unlockDialog.getByLabel("分享密码").fill("错误密码");
+  await unlockDialog.getByRole("button", { name: "查看文档" }).click();
+  await expect(unlockDialog.getByRole("status")).toHaveText(
+    "密码错误，请重试。",
+  );
+  // Existing tab count stays untouched while locked (Radix modal marks #root aria-hidden).
+  await expect(viewer.locator('[role="tab"]')).toHaveCount(1);
+
+  await unlockDialog.getByLabel("分享密码").fill("文档检验");
+  await unlockDialog.getByRole("button", { name: "查看文档" }).click();
+  await expect(unlockDialog).toBeHidden();
+  await expect(viewer).toHaveURL(/\/$/);
+  await expect(
+    viewer.getByRole("button", { name: "编辑器", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(viewer.getByRole("tab")).toHaveCount(2);
+  await waitForEditorValue(viewer, "最新内容");
+  expect(failedAssets).toEqual([]);
+
+  // Reloading after opening preserves the opened tab without creating duplicates.
+  await viewer.reload();
+  await expect(viewer.getByRole("tab")).toHaveCount(2);
+  await waitForEditorValue(viewer, "最新内容");
+
+  // Reopening the exact same unmodified share focuses the existing tab instead of duplicating.
+  await viewer.goto(link);
+  await expect(unlockDialog).toBeVisible();
+  await unlockDialog.getByLabel("分享密码").fill("文档检验");
+  await unlockDialog.getByRole("button", { name: "查看文档" }).click();
+  await expect(unlockDialog).toBeHidden();
+  await expect(viewer).toHaveURL(/\/$/);
+  await expect(viewer.getByRole("tab")).toHaveCount(2);
 
   await page.reload();
   await page.getByRole("button", { name: "导入与新建" }).click();
   await page.getByRole("menuitem", { name: "我的分享" }).click();
   await page.getByRole("button", { name: "撤销分享" }).click();
   await expect(page.getByText("暂无本地分享记录。")).toBeVisible();
-  await viewer.reload();
-  await viewer.getByLabel("分享密码").fill("文档检验");
-  await viewer.getByRole("button", { name: "查看文档" }).click();
-  await expect(viewer.getByRole("status")).toHaveText("此分享已失效。");
+
+  await viewer.goto(link);
+  await expect(unlockDialog).toBeVisible();
+  await unlockDialog.getByLabel("分享密码").fill("文档检验");
+  await unlockDialog.getByRole("button", { name: "查看文档" }).click();
+  await expect(unlockDialog.getByRole("status")).toHaveText("此分享已失效。");
+  await unlockDialog.getByRole("button", { name: "返回编辑器" }).click();
+  await expect(unlockDialog).toBeHidden();
+  await expect(viewer).toHaveURL(/\/$/);
+  await expect(viewer.getByRole("tab")).toHaveCount(2);
 });
 
 test("the editor share dialog adapts to narrow screens and supports clipboard recovery", async ({
@@ -164,7 +242,139 @@ test("the editor share dialog adapts to narrow screens and supports clipboard re
   await expect(dialog).toBeHidden();
 });
 
-test("the service worker does not substitute the editor for offline share or API navigation", async ({
+test("opens public /s/ and /s# links into new tabs while preserving existing tabs and handles invalid links", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await page.goto("/");
+  await page.getByRole("tab", { selected: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "重命名" }).click();
+  const renameDialog = page.getByRole("dialog", { name: "重命名文件" });
+  await renameDialog.getByLabel("文件名称").fill("共享配置.json");
+  await renameDialog.getByRole("button", { name: "保存" }).click();
+
+  const editor = page.locator(".monaco-editor textarea.inputarea").first();
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  const sharedJson = '{"service":"datamorph","shared":true}';
+  await page.keyboard.insertText(sharedJson);
+
+  await page.getByRole("button", { name: "分享文档", exact: true }).click();
+  await page.getByRole("button", { name: "创建分享" }).click();
+  const link = await page.getByLabel("分享链接").inputValue();
+  expect(link).toMatch(/\/s\/#.+/);
+
+  // Separate recipient context with pre-existing persisted local tab.
+  const recipientContext = await browser.newContext({ baseURL });
+  try {
+    const recipient = await recipientContext.newPage();
+    const assetFailures: string[] = [];
+    recipient.on("response", (response) => {
+      if (response.status() >= 400) {
+        assetFailures.push(`${response.status()} ${response.url()}`);
+      }
+    });
+    await recipient.goto("/");
+    const recipientEditor = recipient
+      .locator(".monaco-editor textarea.inputarea")
+      .first();
+    await recipientEditor.focus();
+    await recipient.keyboard.press("ControlOrMeta+a");
+    await recipient.keyboard.insertText('{"existing":"local-tab"}');
+    await expect(recipient.getByText("已保存")).toBeVisible();
+
+    // Switch to Toolbox so opening the share link must also switch back to the Editor workspace.
+    await recipient
+      .getByRole("button", { name: "工具箱", exact: true })
+      .click();
+    await expect(
+      recipient.getByRole("button", { name: "工具箱", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(recipient.getByRole("tab")).toHaveCount(2);
+    await expect
+      .poll(() =>
+        recipient.evaluate(
+          () =>
+            new Promise<number>((resolve) => {
+              const open = indexedDB.open("datamorph");
+              open.onerror = () => resolve(0);
+              open.onsuccess = () => {
+                const db = open.result;
+                if (!db.objectStoreNames.contains("workspace_v2")) {
+                  db.close();
+                  resolve(0);
+                  return;
+                }
+                const req = db
+                  .transaction("workspace_v2")
+                  .objectStore("workspace_v2")
+                  .get("workspace");
+                req.onerror = () => {
+                  db.close();
+                  resolve(0);
+                };
+                req.onsuccess = () => {
+                  db.close();
+                  const meta = req.result as { order?: string[] } | undefined;
+                  resolve(meta?.order?.length ?? 0);
+                };
+              };
+            }),
+        ),
+      )
+      .toBe(2);
+
+    // Open using /s#<fragment> (without trailing slash) as well as verifying assets and new tab.
+    const noSlashLink = link.replace("/s/#", "/s#");
+    await recipient.goto(noSlashLink);
+    await expect(recipient).toHaveURL(/\/$/);
+    await expect(
+      recipient.getByRole("button", { name: "编辑器", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(recipient.getByRole("tab")).toHaveCount(3);
+    await expect(recipient.getByRole("tab", { selected: true })).toContainText(
+      "共享配置.json",
+    );
+    await waitForEditorValue(recipient, "datamorph");
+    expect(assetFailures).toEqual([]);
+
+    // Existing tab remains intact.
+    await recipient.getByRole("tab").first().click();
+    await waitForEditorValue(recipient, "local-tab");
+
+    // Reloading preserves all tabs without duplication.
+    await recipient.reload();
+    await expect(recipient.getByRole("tab")).toHaveCount(3);
+
+    // Invalid share link shows clear feedback without creating a broken tab or losing existing tabs.
+    await recipient.goto("/s/#invalid-fragment");
+    const errorDialog = recipient.getByRole("dialog", { name: "打开分享文档" });
+    await expect(errorDialog).toBeVisible();
+    await expect(errorDialog.getByRole("status")).toHaveText("分享链接无效。");
+    await errorDialog.getByRole("button", { name: "返回编辑器" }).click();
+    await expect(errorDialog).toBeHidden();
+    await expect(recipient).toHaveURL(/\/$/);
+    await expect(recipient.getByRole("tab")).toHaveCount(3);
+
+    // Wrong-key link (tampered key fragment) shows clear feedback without corrupting existing tabs.
+    const wrongKeyUrl = new URL(link);
+    const [shareIdPart, fragmentKey] = wrongKeyUrl.hash.slice(1).split(".");
+    const tamperedChar = fragmentKey[0] === "A" ? "B" : "A";
+    wrongKeyUrl.hash = `#${shareIdPart}.${tamperedChar}${fragmentKey.slice(1)}`;
+    await recipient.goto(wrongKeyUrl.toString());
+    await expect(errorDialog).toBeVisible();
+    await expect(errorDialog.getByRole("status")).toHaveText("分享链接无效。");
+    await errorDialog.getByRole("button", { name: "返回编辑器" }).click();
+    await expect(errorDialog).toBeHidden();
+    await expect(recipient).toHaveURL(/\/$/);
+    await expect(recipient.getByRole("tab")).toHaveCount(3);
+  } finally {
+    await recipientContext.close();
+  }
+});
+
+test("the service worker does not substitute the editor for offline API navigation", async ({
   page,
   context,
 }) => {
@@ -179,14 +389,9 @@ test("the service worker does not substitute the editor for offline share or API
     )
     .toBe(true);
   await context.setOffline(true);
-  for (const path of [
-    "/s/",
-    "/api/datamorph.meta.v1.MetaService/GetServerInfo",
-  ]) {
-    await expect(page.goto(path)).rejects.toThrow(
-      /ERR_INTERNET_DISCONNECTED|ERR_FAILED/,
-    );
-  }
+  await expect(
+    page.goto("/api/datamorph.meta.v1.MetaService/GetServerInfo"),
+  ).rejects.toThrow(/ERR_INTERNET_DISCONNECTED|ERR_FAILED/);
 });
 
 test("failed reads return typed errors without ciphertext or expiry", async ({
@@ -308,6 +513,11 @@ test("the uTools preload keeps revocation on the original share site", async ({
     await page.getByRole("button", { name: "编辑器", exact: true }).click();
   }
 
+  const editor = page.locator(".monaco-editor textarea.inputarea").first();
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText('{"from":"utools-preload"}');
+
   await selectSite(original);
   await page.getByRole("button", { name: "分享文档", exact: true }).click();
   await page.getByRole("button", { name: "创建分享" }).click();
@@ -321,7 +531,9 @@ test("the uTools preload keeps revocation on the original share site", async ({
 
   const viewer = await context.newPage();
   await viewer.goto(link);
-  await expect(viewer.locator("#document")).toBeVisible();
+  await expect(viewer).toHaveURL(/\/$/);
+  await waitForEditorValue(viewer, "utools-preload");
+
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.getByRole("button", { name: "我的分享", exact: true }).click();
   await page.getByRole("button", { name: "撤销分享" }).click();
@@ -345,6 +557,9 @@ test("the uTools preload keeps revocation on the original share site", async ({
       .filter(({ url }) => url.pathname.endsWith("/RevokeShare"))
       .map(({ url, status }) => [url.origin, status]),
   ).toEqual([[original, 200]]);
-  await viewer.reload();
-  await expect(viewer.getByRole("status")).toHaveText("此分享已失效。");
+
+  await viewer.goto(link);
+  const revokedDialog = viewer.getByRole("dialog", { name: "打开分享文档" });
+  await expect(revokedDialog).toBeVisible();
+  await expect(revokedDialog.getByRole("status")).toHaveText("此分享已失效。");
 });

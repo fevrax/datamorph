@@ -141,7 +141,8 @@ interface TabStore {
     title?: string,
     content?: string,
     extraData?: Record<string, unknown>,
-  ) => void;
+    editorSettings?: Partial<EditorSettings>,
+  ) => string;
   openToolboxTab: () => string;
   addToolTab: (tool: Tool) => string;
   setTabContent: (key: string, content: string) => void;
@@ -485,18 +486,26 @@ export const useTabStore = create<TabStore>((set, get) => ({
     const tab = makeTab(undefined, "", undefined, formatDefaultTabName(1));
     set({ tabs: [tab], activeTabKey: tab.key, nextKey: 2 });
   },
-  addTab: (title, content, extraData) => {
+  addTab: (title, content, extraData, editorSettings) => {
     const explicitTitle = title?.trim() || undefined;
+    let createdKey = "";
     set((s) => {
       const index = explicitTitle
         ? undefined
         : nextDefaultTabNumber(s.tabs, s.nextKey);
-      const tab = makeTab(
+      const baseTab = makeTab(
         explicitTitle,
         content,
         extraData,
         index !== undefined ? formatDefaultTabName(index) : undefined,
       );
+      const tab = editorSettings
+        ? {
+            ...baseTab,
+            editorSettings: { ...baseTab.editorSettings, ...editorSettings },
+          }
+        : baseTab;
+      createdKey = tab.key;
       const tabs = [...s.tabs, tab];
       return {
         tabs,
@@ -507,6 +516,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
             : nextDefaultTabNumber(tabs, s.nextKey),
       };
     });
+    return createdKey;
   },
   openToolboxTab: () => {
     const source = get().activeTab();

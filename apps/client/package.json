@@ -95,7 +95,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "format:check": "prettier --check src",
-    "test:regressions": "node --import tsx --test src/i18n/*.test.ts src/platform/*.test.ts src/utils/*.test.ts src/workers/*.test.ts src/services/*.test.ts src/components/monacoEditor/editorPerformance.test.ts config/*.test.ts",
+    "test:regressions": "node --import tsx --test src/i18n/*.test.ts src/platform/*.test.ts src/utils/*.test.ts src/workers/*.test.ts src/services/*.test.ts src/features/share/*.test.ts src/components/monacoEditor/editorPerformance.test.ts config/*.test.ts",
     "dev:desktop": "node ../../scripts/desktop/desktopBuild.mjs",
     "build:desktop": "tsc && node ../../scripts/desktop/desktopBuild.mjs build",
     "build:utools": "BUILD_TARGET=utools vite build"

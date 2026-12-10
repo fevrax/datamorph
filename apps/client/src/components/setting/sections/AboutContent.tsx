@@ -152,7 +152,11 @@ export function AboutContent() {
         <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-lg bg-secondary">
-              <img alt="Datamorph Logo" className="h-8 w-8" src="./logo.png" />
+              <img
+                alt="Datamorph Logo"
+                className="h-8 w-8"
+                src={`${import.meta.env.BASE_URL}logo.png`}
+              />
             </div>
             <div className="min-w-0">
               <h3 className="text-base font-semibold text-foreground">

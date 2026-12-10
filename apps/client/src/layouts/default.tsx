@@ -79,7 +79,12 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <div className="nav-brand-row">
         <div className="brand">
           <span className="brand-symbol" aria-hidden="true">
-            <img src="./logo.png" alt="" width={28} height={28} />
+            <img
+              src={`${import.meta.env.BASE_URL}logo.png`}
+              alt=""
+              width={28}
+              height={28}
+            />
           </span>
           {!compact && (
             <span className="brand-label">
