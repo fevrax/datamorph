@@ -1,3 +1,10 @@
+# [2.16.0](https://github.com/fevrax/datamorph/compare/v2.15.1...v2.16.0) (2026-12-10)
+
+
+### Features
+
+* **share:** improve the editor share dialog ([#59](https://github.com/fevrax/datamorph/issues/59)) ([314c6b0](https://github.com/fevrax/datamorph/commit/314c6b0a5c6ed60ddeab982a47bd2a5da6011c34))
+
 ## [2.15.1](https://github.com/fevrax/datamorph/compare/v2.15.0...v2.15.1) (2026-12-10)
 
 
