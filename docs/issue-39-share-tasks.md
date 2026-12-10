@@ -117,7 +117,7 @@
   - 实现 `internal/platform/migrate/`：基于 `goose.NewProvider` + `goose.WithGoMigrations` 封装 `Migration{Version, Up, Down}`；PG/SQLite 使用 `RunTx` 绑定 `*sql.Tx` 到 `gormTx.ConnPool`，MySQL 使用 `RunNoTx`；实现方言级启动迁移锁（PG `pg_advisory_lock`、MySQL `GET_LOCK`、SQLite 文件锁）；支持 `Up`、`Down`、`Status`。
   - 实现 `internal/platform/jobs/`：定义 `Lease` 模型（`job_leases` 表），实现跨三库租约抢占（`OnConflict{DoNothing: true}` + 条件 `UPDATE` 检查 `leased_until < ? OR owner = ?`）与定时调度器（启动立即执行 + 周期触发 + 优雅退出）。
 
-- [ ] **P1-7 · 实现 HTTP 中间件、限流与 Connect 拦截器**
+- [x] **P1-7 · 实现 HTTP 中间件、限流与 Connect 拦截器**
   - `internal/platform/httpx/`：实现 `recover`、`request-id`、`real-ip`（尊重 `TRUSTED_PROXIES`）、脱敏 `access-log`（不记录 body、分享 ID 与凭证）、分路由 `body-limit`（`ShareService` 2 MiB、其余 64 KiB）以及 `/healthz`、`/readyz`（启用 DB 时检查连通性）。
   - `internal/platform/ratelimit/`：基于 `golang.org/x/time/rate` + `hashicorp/golang-lru/v2` 实现有界内存限流器，支持返回 `retry_after_seconds`。
   - `internal/platform/connectx/`：实现错误映射拦截器（带 `ErrorDetail`）、`protovalidate` 校验拦截器、按方法 + IP 限流拦截器，以及统一响应头 `Cache-Control: no-store`。
