@@ -62,7 +62,6 @@ const configForTarget = ({ command }: ConfigEnv, target: string) => ({
     ...(target === "web" && {
       proxy: {
         "/api/": "http://127.0.0.1:13200",
-        "^/s(?:/|$)": "http://127.0.0.1:13200",
       },
     }),
     watch: {
@@ -90,7 +89,7 @@ const configForTarget = ({ command }: ConfigEnv, target: string) => ({
       },
     },
   },
-  base: "./",
+  base: target === "web" ? "/" : "./",
   plugins: [
     {
       name: "utools-manifests",
@@ -132,7 +131,7 @@ const configForTarget = ({ command }: ConfigEnv, target: string) => ({
         // Monaco 主包较大；完整预缓存可确保所有本地工具首次断网也可使用。
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         globPatterns: ["**/*.{js,css,html,ico,png,svg,wasm}"],
-        navigateFallbackDenylist: [/^\/s\//, /^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
         skipWaiting: false,
         clientsClaim: false,
@@ -146,12 +145,12 @@ const configForTarget = ({ command }: ConfigEnv, target: string) => ({
         short_name: "Datamorph",
         description:
           "一源万构，形随需变。自动识别 JSON、YAML、TOML、XML 等主流数据格式，随需编辑与转换。",
-        id: "./",
+        id: "/",
         lang: "zh-CN",
         background_color: "#f4f4f5",
         display: "standalone",
-        scope: "./",
-        start_url: "./",
+        scope: "/",
+        start_url: "/",
         theme_color: "#f4f4f5",
         categories: ["productivity", "developer", "utilities"],
         handle_links: "auto",
@@ -192,7 +191,7 @@ const configForTarget = ({ command }: ConfigEnv, target: string) => ({
             name: "格式化 JSON",
             short_name: "格式化",
             description: "快速格式化 JSON 数据",
-            url: "./",
+            url: "/",
             icons: [
               {
                 src: "pwa-192x192.png",

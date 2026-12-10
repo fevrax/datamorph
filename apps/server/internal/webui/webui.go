@@ -22,26 +22,23 @@ func handler(bundles fs.FS) http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if r.URL.Path == "/s" {
-			http.Redirect(w, r, "/s/", http.StatusPermanentRedirect)
+		if r.URL.Path == "/s" || r.URL.Path == "/s/" {
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			if serveFile(w, r, bundles, "dist/client/", "index.html") {
+				return
+			}
+			http.NotFound(w, r)
 			return
 		}
-		viewer := strings.HasPrefix(r.URL.Path, "/s/")
 		root, name := "dist/client/", strings.TrimPrefix(r.URL.Path, "/")
-		if viewer {
-			root, name = "dist/viewer/", strings.TrimPrefix(name, "s/")
-			w.Header().Set("Referrer-Policy", "no-referrer")
-			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'")
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			w.Header().Set("Cache-Control", "no-store")
-		}
 		if name == "" {
 			name = "index.html"
 		}
 		if serveFile(w, r, bundles, root, name) {
 			return
 		}
-		if !viewer && !strings.HasPrefix(name, "assets/") && serveFile(w, r, bundles, root, "index.html") {
+		if !strings.HasPrefix(name, "assets/") && serveFile(w, r, bundles, root, "index.html") {
 			return
 		}
 		http.NotFound(w, r)

@@ -2,6 +2,7 @@ import { t } from "@/i18n";
 import { Suspense, lazy, useEffect } from "react";
 import { Route, Routes } from "react-router-dom";
 
+import { ShareOpenModal } from "@/features/share/ShareOpenModal";
 import IndexPage from "@/pages/indexPage";
 import { startTabAutoNaming } from "@/services/tabAutoNaming";
 const SettingsPage = lazy(() => import("@/pages/settingPage"));
@@ -23,7 +24,9 @@ function App() {
         <Route element={<SettingsPage />} path="/settings" />
         <Route element={<IndexPage />} path="/toolbox" />
         <Route element={<IndexPage />} path="/toolbox/:toolId" />
+        <Route element={<IndexPage />} path="*" />
       </Routes>
+      <ShareOpenModal />
     </Suspense>
   );
 }

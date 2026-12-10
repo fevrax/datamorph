@@ -275,7 +275,12 @@ export function WorkspaceWelcome({
       <div className="workspace-welcome-inner relative z-10 my-auto flex w-full max-w-[560px] flex-col items-center text-center">
         <div className="flex items-center gap-2.5">
           <span className="workspace-welcome-emblem" aria-hidden="true">
-            <img src="./logo.png" alt="" width={17} height={17} />
+            <img
+              src={`${import.meta.env.BASE_URL}logo.png`}
+              alt=""
+              width={17}
+              height={17}
+            />
           </span>
           <h2 className="text-[18px] font-semibold tracking-tight text-foreground">
             {t("粘贴或输入数据")}

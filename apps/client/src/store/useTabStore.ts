@@ -141,7 +141,8 @@ interface TabStore {
     title?: string,
     content?: string,
     extraData?: Record<string, unknown>,
-  ) => void;
+    editorSettings?: Partial<EditorSettings>,
+  ) => string;
   openToolboxTab: () => string;
   addToolTab: (tool: Tool) => string;
   setTabContent: (key: string, content: string) => void;
@@ -485,18 +486,26 @@ export const useTabStore = create<TabStore>((set, get) => ({
     const tab = makeTab(undefined, "", undefined, formatDefaultTabName(1));
     set({ tabs: [tab], activeTabKey: tab.key, nextKey: 2 });
   },
-  addTab: (title, content, extraData) => {
+  addTab: (title, content, extraData, editorSettings) => {
     const explicitTitle = title?.trim() || undefined;
+    let createdKey = "";
     set((s) => {
       const index = explicitTitle
         ? undefined
         : nextDefaultTabNumber(s.tabs, s.nextKey);
-      const tab = makeTab(
+      const baseTab = makeTab(
         explicitTitle,
         content,
         extraData,
         index !== undefined ? formatDefaultTabName(index) : undefined,
       );
+      const tab = editorSettings
+        ? {
+            ...baseTab,
+            editorSettings: { ...baseTab.editorSettings, ...editorSettings },
+          }
+        : baseTab;
+      createdKey = tab.key;
       const tabs = [...s.tabs, tab];
       return {
         tabs,
@@ -507,6 +516,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
             : nextDefaultTabNumber(tabs, s.nextKey),
       };
     });
+    return createdKey;
   },
   openToolboxTab: () => {
     const source = get().activeTab();
@@ -890,18 +900,14 @@ export async function flushTabStore({
   await (throwOnError ? attempt : writing);
 }
 useTabStore.subscribe((state, previous) => {
-  if (resetting) return;
+  if (resetting || remote) return;
   let changed = false;
   for (const tab of state.tabs) {
     const old = previous.tabs.find((t) => t.key === tab.key);
     if (old !== tab) {
       dirty.add(tab.key);
       changed = true;
-      if (
-        !remote &&
-        state.hydrated &&
-        useSettingsStore.getState().persistentDataEnabled
-      )
+      if (state.hydrated && useSettingsStore.getState().persistentDataEnabled)
         queueBroadcast(tab, old?.revision || 0);
     }
   }
@@ -910,11 +916,7 @@ useTabStore.subscribe((state, previous) => {
       pendingBroadcasts.delete(old.key);
       removed.add(old.key);
       changed = true;
-      if (
-        !remote &&
-        state.hydrated &&
-        useSettingsStore.getState().persistentDataEnabled
-      )
+      if (state.hydrated && useSettingsStore.getState().persistentDataEnabled)
         channel?.postMessage({ windowId, type: "close", key: old.key });
     }
   }
@@ -956,19 +958,26 @@ if (channel)
             uuid: generateUUID(),
             title: incoming.title + " · 冲突副本",
           };
+          remote = false;
           useTabStore.setState({ tabs: [...state.tabs, conflict] });
         } else if (!current) {
           const tabs = [...state.tabs, incoming];
+          saved.set(incoming.key, incoming);
           useTabStore.setState({
             tabs,
             nextKey: nextDefaultTabNumber(tabs, state.nextKey),
           });
         } else {
-          patch(current.key, () => ({ ...incoming, history: current.history }));
+          const merged = { ...incoming, history: current.history };
+          saved.set(current.key, merged);
+          patch(current.key, () => merged);
           const next = nextDefaultTabNumber([incoming], state.nextKey);
           if (next > state.nextKey) useTabStore.setState({ nextKey: next });
         }
-      } else if (message.type === "close") closeKeys([message.key]);
+      } else if (message.type === "close") {
+        saved.delete(message.key);
+        closeKeys([message.key]);
+      }
     } finally {
       remote = false;
     }

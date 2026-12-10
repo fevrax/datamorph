@@ -22,7 +22,7 @@
     "package:mac": "node scripts/desktop/packageMac.mjs",
     "semantic-release": "semantic-release",
     "gen": "buf generate",
-    "dev:server": "pnpm --filter @datamorph/viewer build && mkdir -p apps/server/internal/webui/dist/viewer && cp -R apps/viewer/dist/. apps/server/internal/webui/dist/viewer/ && DATABASE_URL=\"${DATABASE_URL:-sqlite://../../data/datamorph.db}\" go -C apps/server run ./cmd/datamorph serve",
+    "dev:server": "DATABASE_URL=\"${DATABASE_URL:-sqlite://../../data/datamorph.db}\" go -C apps/server run ./cmd/datamorph serve",
     "db:up": "docker compose -f deploy/docker-compose.dev.yml --profile postgres up -d --wait postgres"
   },
   "devDependencies": {

@@ -38,6 +38,22 @@ export const messages = {
     "Enter the HTTP or HTTPS address of your self-hosted site.",
   "分享服务地址无效。": "Invalid share service URL.",
   保存分享服务地址: "Save share service URL",
+  打开分享文档: "Open shared document",
+  "正在读取分享…": "Loading shared document…",
+  "分享链接无效。": "Invalid share link.",
+  "密码错误，请重试。": "Incorrect password. Try again.",
+  "请求过多，请在 {0} 秒后重试。": "Too many requests. Try again in {0}s.",
+  "可以重试了。": "You can try again now.",
+  "暂时无法读取分享，请重试。": "Could not load the share. Try again.",
+  "分享内容解密失败，请检查链接是否完整。":
+    "Could not decrypt the shared content. Check that the link is complete.",
+  查看文档: "Open document",
+  重试: "Retry",
+  返回编辑器: "Back to editor",
+  "请输入密码以解密并在新标签页打开此分享文档。":
+    "Enter the password to decrypt and open this shared document in a new tab.",
+  已在新标签页打开分享文档: "Opened shared document in a new tab",
+  已切换到已打开的分享文档: "Switched to the already open shared document",
 
   "行 {0}，列 {1}": "Line {0}, column {1}",
   "正在连接 OpenAI...": "Connecting to OpenAI...",

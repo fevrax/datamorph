@@ -55,7 +55,20 @@ assert(
   useTabStore.getState().activeTab().title === "New Tab 2",
   "second default tab should be named New Tab 2",
 );
-useTabStore.getState().addTab("opened.json", "{}");
+const explicitKey = useTabStore
+  .getState()
+  .addTab(
+    "opened.json",
+    "{}",
+    { shareId: "sample" },
+    { language: "yaml", languageMode: "manual" },
+  );
+assert(
+  useTabStore.getState().activeTab().key === explicitKey &&
+    useTabStore.getState().activeTab().editorSettings.language === "yaml" &&
+    useTabStore.getState().activeTab().editorSettings.languageMode === "manual",
+  "addTab should return created key and apply optional editor settings",
+);
 useTabStore.getState().addTab();
 assert(
   useTabStore.getState().activeTab().title === "New Tab 3",

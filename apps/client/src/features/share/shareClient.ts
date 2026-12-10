@@ -6,6 +6,7 @@ import {
   ShareTTL,
 } from "@datamorph/api";
 import {
+  decryptSnapshot,
   deriveKeys,
   encryptSnapshot,
   formatFragment,
@@ -117,6 +118,49 @@ export async function createShare(
   };
   await saveShare(record);
   return submitPending(record);
+}
+
+export interface ReadShareResult {
+  snapshot: Snapshot;
+  expiresAt?: number;
+}
+
+export class ShareDecryptError extends Error {
+  readonly cause?: unknown;
+
+  constructor(cause?: unknown) {
+    super("Failed to decrypt share snapshot");
+    this.name = "ShareDecryptError";
+    this.cause = cause;
+  }
+}
+
+export async function readShareSnapshot(
+  id: Uint8Array,
+  linkKey: Uint8Array,
+  site: string,
+  password?: string,
+  signal?: AbortSignal,
+): Promise<ReadShareResult> {
+  const { contentKey, accessToken } = await deriveKeys(id, linkKey, password);
+  if (signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+  const response = await shareServices(site).shares.readShare(
+    { id, accessToken },
+    { signal, timeoutMs: 12_000 },
+  );
+  let snapshot: Snapshot;
+  try {
+    snapshot = decryptSnapshot(response.ciphertext, contentKey);
+  } catch (cause) {
+    throw new ShareDecryptError(cause);
+  }
+  const expires = response.expiresAt;
+  const expiresAt = expires
+    ? Number(expires.seconds) * 1000 + Math.trunc(expires.nanos / 1_000_000)
+    : undefined;
+  return { snapshot, expiresAt };
 }
 
 export async function revokeShare(record: ShareRecord) {
