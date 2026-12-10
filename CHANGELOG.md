@@ -1,3 +1,10 @@
+## [2.15.1](https://github.com/fevrax/datamorph/compare/v2.15.0...v2.15.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deploy:** default Docker Compose to standalone SQLite ([#58](https://github.com/fevrax/datamorph/issues/58)) ([87751b4](https://github.com/fevrax/datamorph/commit/87751b4b541fc289d42819f9ed12db2017e79061))
+
 # [2.15.0](https://github.com/fevrax/datamorph/compare/v2.14.0...v2.15.0) (2026-12-10)
 
 
