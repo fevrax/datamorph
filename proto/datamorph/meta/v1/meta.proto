@@ -14,6 +14,7 @@ message GetServerInfoRequest {}
 
 message GetServerInfoResponse {
   string version = 1;
+  // Always true; retained for backward compatibility with existing clients.
   bool share_enabled = 2;
   uint32 share_max_bytes = 3;
   repeated datamorph.share.v1.ShareTTL share_ttls = 4;

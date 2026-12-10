@@ -59,12 +59,13 @@ func (*GetServerInfoRequest) Descriptor() ([]byte, []int) {
 }
 
 type GetServerInfoResponse struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	Version          string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
-	ShareEnabled     bool                   `protobuf:"varint,2,opt,name=share_enabled,json=shareEnabled,proto3" json:"share_enabled,omitempty"`
-	ShareMaxBytes    uint32                 `protobuf:"varint,3,opt,name=share_max_bytes,json=shareMaxBytes,proto3" json:"share_max_bytes,omitempty"`
-	ShareTtls        []v1.ShareTTL          `protobuf:"varint,4,rep,packed,name=share_ttls,json=shareTtls,proto3,enum=datamorph.share.v1.ShareTTL" json:"share_ttls,omitempty"`
-	MinClientVersion string                 `protobuf:"bytes,5,opt,name=min_client_version,json=minClientVersion,proto3" json:"min_client_version,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Version string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	// Always true; retained for backward compatibility with existing clients.
+	ShareEnabled     bool          `protobuf:"varint,2,opt,name=share_enabled,json=shareEnabled,proto3" json:"share_enabled,omitempty"`
+	ShareMaxBytes    uint32        `protobuf:"varint,3,opt,name=share_max_bytes,json=shareMaxBytes,proto3" json:"share_max_bytes,omitempty"`
+	ShareTtls        []v1.ShareTTL `protobuf:"varint,4,rep,packed,name=share_ttls,json=shareTtls,proto3,enum=datamorph.share.v1.ShareTTL" json:"share_ttls,omitempty"`
+	MinClientVersion string        `protobuf:"bytes,5,opt,name=min_client_version,json=minClientVersion,proto3" json:"min_client_version,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }

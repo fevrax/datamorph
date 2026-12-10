@@ -37,6 +37,8 @@ export type GetServerInfoResponse = Message<"datamorph.meta.v1.GetServerInfoResp
   version: string;
 
   /**
+   * Always true; retained for backward compatibility with existing clients.
+   *
    * @generated from field: bool share_enabled = 2;
    */
   shareEnabled: boolean;

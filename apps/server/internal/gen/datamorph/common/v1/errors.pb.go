@@ -29,7 +29,7 @@ const (
 	ErrorReason_SHARE_ACCESS_DENIED      ErrorReason = 2 // 凭证或密码错误
 	ErrorReason_SHARE_CONFLICT           ErrorReason = 3 // 同一 ID 的重放参数不一致
 	ErrorReason_SHARE_CAPACITY           ErrorReason = 4 // 站点容量已满
-	ErrorReason_SHARE_DISABLED           ErrorReason = 5 // 站点未启用分享（SHARE_ENABLED=false）
+	ErrorReason_SHARE_DISABLED           ErrorReason = 5 // 保留用于兼容旧版服务端：站点未启用分享
 	ErrorReason_RATE_LIMITED             ErrorReason = 6 // 触发频率限制
 )
 

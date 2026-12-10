@@ -62,7 +62,7 @@ docker compose -f deploy/docker-compose.yml up -d
 
 - 默认部署仅运行 Datamorph。已使用旧版 Compose 内置 PostgreSQL 的部署，升级时请保留原数据库卷和连接配置，并通过独立的 PostgreSQL 服务继续提供数据库连接。
 - 外部 PostgreSQL 或 MySQL 8：通过 `DATABASE_URL` 指定容器可访问的数据库。URI 中的保留字符需要百分号编码。启动会自动运行版本化迁移。
-- YAML 配置：参考 `apps/server/config.example.yaml`，挂载到容器内并设置 `CONFIG_FILE`。同名环境变量优先。只需编辑器与 AI 代理时，设置 `SHARE_ENABLED=false`。
+- YAML 配置：参考 `apps/server/config.example.yaml`，挂载到容器内并设置 `CONFIG_FILE`。同名环境变量优先。
 
 管理员可以运行 `docker compose -f deploy/docker-compose.yml exec datamorph /datamorph share delete <id>` 删除分享，参数取链接 `#` 后第一个 `.` 之前的 ID。
 

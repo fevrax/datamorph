@@ -74,7 +74,7 @@ export enum ErrorReason {
   SHARE_CAPACITY = 4,
 
   /**
-   * 站点未启用分享（SHARE_ENABLED=false）
+   * 保留用于兼容旧版服务端：站点未启用分享
    *
    * @generated from enum value: SHARE_DISABLED = 5;
    */

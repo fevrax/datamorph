@@ -22,7 +22,6 @@ import (
 
 type Service struct {
 	repo                 repository
-	enabled              bool
 	now                  func() time.Time
 	maxRecords, maxBytes int64
 	mu                   sync.Mutex
@@ -31,12 +30,11 @@ type Service struct {
 }
 
 func New(db *gorm.DB, maxRecords int, maxBytes int64) *Service {
-	return &Service{repo: repository{db: db}, enabled: db != nil, now: time.Now, maxRecords: int64(maxRecords), maxBytes: maxBytes,
+	return &Service{repo: repository{db: db}, now: time.Now, maxRecords: int64(maxRecords), maxBytes: maxBytes,
 		byID: ratelimit.New(8192, 30, time.Minute), byPeer: ratelimit.New(8192, 5, time.Minute)}
 }
 
 var (
-	disabled = domainError(connect.CodeUnavailable, commonv1.ErrorReason_SHARE_DISABLED, "sharing is disabled")
 	notFound = domainError(connect.CodeNotFound, commonv1.ErrorReason_SHARE_NOT_FOUND, "share not found")
 	denied   = domainError(connect.CodePermissionDenied, commonv1.ErrorReason_SHARE_ACCESS_DENIED, "access denied")
 	conflict = domainError(connect.CodeAlreadyExists, commonv1.ErrorReason_SHARE_CONFLICT, "share ID already in use")
@@ -53,9 +51,6 @@ var durations = map[sharev1.ShareTTL]time.Duration{
 }
 
 func (s *Service) CreateShare(ctx context.Context, request *connect.Request[sharev1.CreateShareRequest]) (*connect.Response[sharev1.CreateShareResponse], error) {
-	if !s.enabled {
-		return nil, disabled
-	}
 	msg := request.Msg
 	ttl, ok := durations[msg.Ttl]
 	if !ok {
@@ -102,9 +97,6 @@ func replay(existing, requested Record, now time.Time, ttl time.Duration) (*conn
 }
 
 func (s *Service) ReadShare(ctx context.Context, request *connect.Request[sharev1.ReadShareRequest]) (*connect.Response[sharev1.ReadShareResponse], error) {
-	if !s.enabled {
-		return nil, disabled
-	}
 	now := s.now().UTC()
 	id := hex.EncodeToString(request.Msg.Id)
 	peer := id + "/" + httpx.ClientIP(ctx)
@@ -129,9 +121,6 @@ func (s *Service) ReadShare(ctx context.Context, request *connect.Request[sharev
 }
 
 func (s *Service) RevokeShare(ctx context.Context, request *connect.Request[sharev1.RevokeShareRequest]) (*connect.Response[sharev1.RevokeShareResponse], error) {
-	if !s.enabled {
-		return nil, disabled
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	record, err := s.repo.get(ctx, hex.EncodeToString(request.Msg.Id))
