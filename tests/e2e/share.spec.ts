@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { runInNewContext } from "node:vm";
 import { expect, test } from "@playwright/test";
 
 const createPath = "**/api/datamorph.share.v1.ShareService/CreateShare";
@@ -153,19 +156,77 @@ test("failed reads return typed errors without ciphertext or expiry", async ({
   }
 });
 
-test("changing the default share site keeps revocation on the original site", async ({
+type PreloadFetch = (
+  url: string,
+  method: string,
+  headers: Record<string, string>,
+  body: Uint8Array,
+) => Promise<{ status: number; headers: string[]; body: Uint8Array }>;
+
+test("the uTools preload keeps revocation on the original share site", async ({
   page,
   context,
   baseURL,
 }) => {
   const original = new URL(baseURL!).origin;
   const replacement = "https://replacement.datamorph.test";
-  // Supply the host marker so the browser can exercise the desktop-style site picker.
-  await page.addInitScript(() =>
-    Object.defineProperty(window, "utools", { value: { onPluginEnter() {} } }),
+  const host: { datamorphShareFetch?: PreloadFetch } = {};
+  const preload = new URL("../../apps/utools/preload.js", import.meta.url);
+  runInNewContext(readFileSync(preload, "utf8"), {
+    require: createRequire(import.meta.url),
+    window: host,
+    URL,
+    Buffer,
+  });
+  const fetchFromPreload = host.datamorphShareFetch!;
+  const sent: { url: URL; status?: number }[] = [];
+  await page.exposeFunction(
+    "testSharePreload",
+    async (
+      url: string,
+      method: string,
+      headers: Record<string, string>,
+      body: number[],
+    ) => {
+      const parsed = new URL(url);
+      const exchange: (typeof sent)[number] = { url: parsed };
+      sent.push(exchange);
+      if (parsed.origin !== original)
+        throw new Error("Test only permits requests to its Datamorph server");
+      const result = await fetchFromPreload(
+        url,
+        method,
+        headers,
+        Uint8Array.from(body),
+      );
+      exchange.status = result.status;
+      return { ...result, body: Array.from(result.body) };
+    },
   );
-  await page.route("https://data.ssooai.com/**", (route) => route.abort());
-  await page.route(`${replacement}/**`, (route) => route.abort());
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "utools", { value: { onPluginEnter() {} } });
+    const bridge = window as Window & {
+      testSharePreload: (
+        ...args: unknown[]
+      ) => Promise<{ status: number; headers: string[]; body: number[] }>;
+    };
+    Object.defineProperty(window, "datamorphShareFetch", {
+      value: async (
+        url: string,
+        method: string,
+        headers: Record<string, string>,
+        body: Uint8Array,
+      ) => {
+        const result = await bridge.testSharePreload(
+          url,
+          method,
+          headers,
+          Array.from(body),
+        );
+        return { ...result, body: Uint8Array.from(result.body) };
+      },
+    });
+  });
   await page.goto("/");
 
   async function selectSite(site: string) {
@@ -193,14 +254,27 @@ test("changing the default share site keeps revocation on the original site", as
   await expect(viewer.locator("#document")).toBeVisible();
   await page.getByRole("button", { name: "导入与新建" }).click();
   await page.getByRole("menuitem", { name: "我的分享" }).click();
-  const revoked = page.waitForResponse((response) =>
-    response.url().endsWith("/RevokeShare"),
-  );
   await page.getByRole("button", { name: "撤销分享" }).click();
-  const response = await revoked;
-  expect(new URL(response.url()).origin).toBe(original);
-  expect(response.ok()).toBe(true);
   await expect(page.getByText("暂无本地分享记录。")).toBeVisible();
+  expect(
+    sent.some(
+      ({ url, status }) =>
+        url.origin === original &&
+        url.pathname.endsWith("/CreateShare") &&
+        status === 200,
+    ),
+  ).toBe(true);
+  expect(
+    sent.some(
+      ({ url }) =>
+        url.origin === replacement && url.pathname.endsWith("/GetServerInfo"),
+    ),
+  ).toBe(true);
+  expect(
+    sent
+      .filter(({ url }) => url.pathname.endsWith("/RevokeShare"))
+      .map(({ url, status }) => [url.origin, status]),
+  ).toEqual([[original, 200]]);
   await viewer.reload();
   await expect(viewer.getByRole("status")).toHaveText("此分享已失效。");
 });
