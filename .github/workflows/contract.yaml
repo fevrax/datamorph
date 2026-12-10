@@ -19,5 +19,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec buf format --diff --exit-code
       - run: pnpm exec buf lint
-      - run: pnpm exec buf breaking --against '.git#branch=origin/main'
+      - name: Check compatibility with the published contract
+        run: |
+          baseline=$(git ls-tree -r --name-only origin/main -- proto)
+          if printf '%s\n' "$baseline" | grep -q '\.proto$'; then
+            pnpm exec buf breaking --against '.git#branch=origin/main'
+          else
+            echo 'The main branch has no Protobuf baseline yet.'
+          fi
       - run: pnpm gen && git diff --exit-code && test -z "$(git status --porcelain)"
