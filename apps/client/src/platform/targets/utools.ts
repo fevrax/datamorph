@@ -1,1 +1,8 @@
-export * from "./web";
+export {
+  openExternal,
+  saveFile,
+  readClipboardText,
+  writeClipboardText,
+  registerDesktopLifecycle,
+} from "./web";
+export { fetchShare } from "../utoolsHost";

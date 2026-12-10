@@ -16,6 +16,7 @@ import {
   parseFragment,
   type Snapshot,
 } from "@datamorph/share-crypto";
+import { fetchShare } from "@/platform";
 import { removeShare, saveShare, type ShareRecord } from "./shareStore";
 
 const ttls: Partial<Record<ShareTTL, number>> = {
@@ -28,7 +29,7 @@ const ttls: Partial<Record<ShareTTL, number>> = {
 export function shareServices(site: string, fetchOverride?: typeof fetch) {
   const transport = createApiTransport({
     baseUrl: site,
-    fetch: fetchOverride,
+    fetch: fetchOverride ?? fetchShare,
     debug: import.meta.env.DEV,
   });
   return {
@@ -62,9 +63,13 @@ export async function submitPending(
     return upload();
   });
   if (!response.expiresAt) throw new Error("Missing share expiry");
-  const { request: _, ...stored } = record;
   const active: ShareRecord = {
-    ...stored,
+    id: record.id,
+    title: record.title,
+    site: record.site,
+    link: record.link,
+    createdAt: record.createdAt,
+    revokeToken: record.revokeToken,
     state: "active",
     expiresAt:
       Number(response.expiresAt.seconds) * 1000 +

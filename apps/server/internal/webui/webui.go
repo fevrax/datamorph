@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-//go:embed dist
+//go:embed all:dist
 var bundles embed.FS
 
 func Embedded() http.Handler {

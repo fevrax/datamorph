@@ -35,3 +35,5 @@ export async function readClipboardText(): Promise<string> {
 }
 
 export async function registerDesktopLifecycle(): Promise<void> {}
+
+export { fetchShare } from "../utoolsHost";

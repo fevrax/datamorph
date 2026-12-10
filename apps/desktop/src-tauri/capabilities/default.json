@@ -7,6 +7,15 @@
     "core:window:allow-destroy",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "http://*:*/api/datamorph.meta.v1.MetaService/GetServerInfo" },
+        { "url": "https://*:*/api/datamorph.meta.v1.MetaService/GetServerInfo" },
+        { "url": "http://*:*/api/datamorph.share.v1.ShareService/*" },
+        { "url": "https://*:*/api/datamorph.share.v1.ShareService/*" }
+      ]
+    },
     "dialog:allow-save",
     "fs:allow-write-file",
     {

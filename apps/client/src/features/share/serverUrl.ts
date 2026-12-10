@@ -19,5 +19,12 @@ export function normalizeShareSite(value: string): string {
 
 export function shareSite(configured?: string): string {
   if (buildTarget === "web" && !getUtoolsHost()) return window.location.origin;
-  return configured ? normalizeShareSite(configured) : DEFAULT_SHARE_SITE;
+  if (configured) {
+    try {
+      return normalizeShareSite(configured);
+    } catch {
+      return DEFAULT_SHARE_SITE;
+    }
+  }
+  return DEFAULT_SHARE_SITE;
 }

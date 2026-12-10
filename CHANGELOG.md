@@ -1,3 +1,9 @@
+# Unreleased
+
+- Add encrypted document snapshot links for Web, desktop, and uTools, with optional passwords, expiry, and local revocation controls.
+- Replace the Nginx container with a non-root Go image. Update existing host-to-container mappings to use container port `13200`. Compose defaults to host port `13300` and persists SQLite under `/data`. PostgreSQL 17 and MySQL 8 are supported through `DATABASE_URL`.
+- Move frontend, desktop, and deployment sources into the pnpm workspace layout. Web development runs on `13300`; Tauri development still uses `1420`.
+
 # [2.14.0](https://github.com/fevrax/datamorph/compare/v2.13.0...v2.14.0) (2026-12-04)
 
 

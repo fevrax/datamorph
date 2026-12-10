@@ -80,7 +80,6 @@ var errorMapper = connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) conn
 		default:
 			wire = connect.NewError(connect.CodeInternal, errors.New("internal server error"))
 		}
-		wire.Meta().Set("Cache-Control", "no-store")
 		return nil, wire
 	}
 })

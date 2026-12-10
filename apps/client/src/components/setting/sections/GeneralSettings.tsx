@@ -1,3 +1,8 @@
+import { buildTarget, getUtoolsHost } from "@/platform";
+import {
+  DEFAULT_SHARE_SITE,
+  normalizeShareSite,
+} from "@/features/share/serverUrl";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
 import {
@@ -40,6 +45,8 @@ import { clearShares } from "@/features/share/shareStore";
 export function GeneralSettings() {
   const locale = useLocale();
   const {
+    shareSite,
+    setShareSite,
     expandSidebar,
     defaultIndentSize,
     persistentDataEnabled,
@@ -229,6 +236,42 @@ export function GeneralSettings() {
         </SettingRow>
       </SectionCard>
 
+      {(buildTarget !== "web" || getUtoolsHost()) && (
+        <SectionCard>
+          <SettingRow
+            title={t("分享服务地址")}
+            description={t("输入自部署站点的 HTTP 或 HTTPS 地址。")}
+            icon="solar:global-bold"
+            tone="primary"
+          >
+            <form
+              className="flex flex-wrap gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const value = String(
+                  new FormData(event.currentTarget).get("site") ?? "",
+                ).trim();
+                try {
+                  void setShareSite(value ? normalizeShareSite(value) : "");
+                } catch {
+                  toast.error(t("分享服务地址无效。"));
+                }
+              }}
+            >
+              <input
+                className="rounded border bg-background p-2"
+                name="site"
+                type="url"
+                key={shareSite}
+                defaultValue={shareSite}
+                placeholder={DEFAULT_SHARE_SITE}
+                aria-label={t("分享服务地址")}
+              />
+              <Button type="submit">{t("保存分享服务地址")}</Button>
+            </form>
+          </SettingRow>
+        </SectionCard>
+      )}
       <GroupLabel>{t("危险操作")}</GroupLabel>
       <SectionCard>
         <SettingRow

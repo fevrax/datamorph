@@ -37,3 +37,8 @@ export async function registerDesktopLifecycle(): Promise<void> {
   const lifecycle = await import("../desktopLifecycle");
   await lifecycle.registerDesktopLifecycle();
 }
+
+export const fetchShare: typeof fetch = async (input, init) => {
+  const { fetch } = await import("@tauri-apps/plugin-http");
+  return fetch(input, { ...init, maxRedirections: 0 });
+};

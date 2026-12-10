@@ -97,7 +97,11 @@ const configForTarget = ({ command }: ConfigEnv, target: string) => ({
       apply: "build",
       generateBundle() {
         if (target !== "utools") return;
-        for (const fileName of ["plugin.json", "plugin-dev.json"]) {
+        for (const fileName of [
+          "plugin.json",
+          "plugin-dev.json",
+          "preload.js",
+        ]) {
           const source = readFileSync(
             new URL(`../utools/${fileName}`, import.meta.url),
           );
@@ -128,6 +132,7 @@ const configForTarget = ({ command }: ConfigEnv, target: string) => ({
         // Monaco 主包较大；完整预缓存可确保所有本地工具首次断网也可使用。
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         globPatterns: ["**/*.{js,css,html,ico,png,svg,wasm}"],
+        navigateFallbackDenylist: [/^\/s\//, /^\/api\//],
         cleanupOutdatedCaches: true,
         skipWaiting: false,
         clientsClaim: false,

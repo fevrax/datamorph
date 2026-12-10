@@ -5,6 +5,7 @@ export const buildTarget =
 
 export { getUtoolsHost } from "./utoolsHost";
 export {
+  fetchShare,
   openExternal,
   saveFile,
   readClipboardText,

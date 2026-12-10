@@ -34,7 +34,7 @@
 | **P0** | 工程目录重构与 pnpm workspace 建立（零产品行为变更） | 7 | 已完成 |
 | **P1** | Protobuf/Connect 契约与 Go 单镜像服务端骨架（退役 Nginx） | 10 | 已完成 |
 | **P2** | 链接分享端到端实现（后端 `share`、加解密、查看页 `/s/`、三端 UI、CI 与验收） | 10 | 实施中 |
-| **验收** | 设计文档第 10.2 节全部 8 类验收用例核对 | 8 | 待开始 |
+| **验收** | 设计文档第 10.2 节全部 8 类验收用例核对 | 8 | 验收中 |
 
 ---
 
@@ -174,19 +174,19 @@
   - 以纯文本只读安全渲染标题、正文、语言标识与绝对过期时间（防范 XSS，提供一键复制全文）。
   - 准确区分并展示：密码错误、链接失效（不存在/已过期/已撤销统一提示）、限流倒计时（读取 `retry_after_seconds`）、网络错误（支持手动重试）。
 
-- [ ] **P2-6 · 实现客户端分享存储、幂等创建与站点配置（`apps/client/src/features/share/`）**
+- [x] **P2-6 · 实现客户端分享存储、幂等创建与站点配置（`apps/client/src/features/share/`）**
   - 实现 `serverUrl.ts`：Web/PWA 默认当前站点；桌面版与 uTools 默认 `https://data.ssooai.com`，支持在设置中配置自定义自部署站点地址。
   - 实现 `shareStore.ts`：基于 IndexedDB 持久化本地分享记录（含标题、站点、完整链接、创建时间、过期时间、撤销凭证、`pending`/`active` 状态），提交前先落盘 `pending`（落盘失败则中止上传），网络超时使用同一参数自动重试，成功后更新为 `active`。
   - 接入 `MetaService.GetServerInfo` 探测目标站点能力（开关、最大密文字节、支持 TTL 列表）。
 
-- [ ] **P2-7 · 实现 `ShareDialog`、`MyShares` UI 与穷举 i18n**
+- [x] **P2-7 · 实现 `ShareDialog`、`MyShares` UI 与穷举 i18n**
   - 在普通文档操作菜单新增「分享」入口（非普通文档如工具页/对比稿不显示；目标站点未启用分享时隐藏入口）。
   - 实现 `ShareDialog`：展示标题、目标站点、有效期（1h / 1d / 7d / 30d，默认 7d）、密码模式开关与「本地加密后上传」提示；提交瞬间读取最新编辑器内容；前端预校验标题 ≤ 200 Unicode 码点、正文 ≤ 1 MiB UTF-8 字节；提交期间禁用按钮；成功后展示分享链接与绝对过期时间（复制失败保留可选中文本框）。
   - 实现「我的分享」列表（`MyShares`）：按创建时间倒序展示本地记录，支持复制链接、清除过期记录、向原创建站点发起幂等撤销（切换默认站点后旧记录仍向原站点撤销；网络错误或 5xx 保留记录供重试）。
   - 在设置面板中为桌面版与 uTools 增加分享服务地址配置项。
   - 实现基于 `ErrorReason` 的穷举类型检查 i18n 错误文案（中/英）。
 
-- [ ] **P2-8 · 完成 Web PWA、Tauri 桌面端与 uTools 通道适配**
+- [x] **P2-8 · 完成 Web PWA、Tauri 桌面端与 uTools 通道适配**
   - Web/PWA：在 `apps/client/vite.config.ts` 的 Workbox 配置中增加 `navigateFallbackDenylist: [/^\/s\//, /^\/api\//]`，确保 SW 离线缓存不拦截查看页与 API。
   - Desktop：在 `apps/desktop/src-tauri/` 引入 `tauri-plugin-http` 与对应权限配置，前端 `targets/desktop.ts` 使用 `@tauri-apps/plugin-http` 的 `fetch` 发起请求，无 CORS 限制。
   - uTools：新增 `apps/utools/preload.js` 暴露 Node/Electron 侧 `fetch` 能力，更新 `plugin.json`/`plugin-dev.json` 配置 `preload`，在 `targets/utools.ts` 接入该通道。
@@ -198,7 +198,7 @@
   - 新增 `.github/workflows/e2e.yaml` 与 `tests/e2e/` 链接分享用例（Compose 启动单镜像 → Playwright 覆盖创建、只读查看、密码保护与错误密码、原文修改隔离、撤销与失效提示、限流/异常、离线不拦截 `/s/` 与 `/api/`）。
   - 更新 `.github/workflows/docker.yaml` 指向 `deploy/Dockerfile`，确认多架构镜像构建与发布工作流完整打通。
 
-- [ ] **P2-10 · 更新项目文档与发布说明**
+- [x] **P2-10 · 更新项目文档与发布说明**
   - 更新 `README.md` 与 `CONTRIBUTING.md`（补充新的目录结构、`:13300`/`:13200` 端口说明、SQLite 默认部署、PostgreSQL/MySQL 8 与 YAML 配置示例、纯静态模式、破坏性变更迁移说明以及 Go/Buf 本地开发指引）。
 
 ---
@@ -208,10 +208,10 @@
 > 全部子任务完成后逐项实测并打钩，作为草稿 PR 转为 Ready for Review 的准出条件。
 
 - [ ] **工程迁移**：根目录 `pnpm install && pnpm -r build && pnpm test:regressions` 全通过；三端产物（PWA manifest、桌面包/macOS DMG、uTools 清单）与迁移前一致；Web 产物不含 `@tauri-apps`；合并后的 `.releaserc.json` 通过工作流测试；双架构单镜像构建成功。
-- [ ] **契约与代码生成**：`buf lint` / `buf breaking` 通过，重新执行 `pnpm gen` 无 `git diff`；前端 `ErrorReason` i18n 映射通过穷举类型检查。
+- [x] **契约与代码生成**：`buf lint` / `buf breaking` 通过，重新执行 `pnpm gen` 无 `git diff`；前端 `ErrorReason` i18n 映射通过穷举类型检查。
 - [ ] **配置与安全日志**：验证零配置默认 SQLite 启动、YAML 配置文件加载与环境变量覆盖优先级（含 `database.url` 与 `DATABASE_URL`）、拒绝未知 YAML 字段、非法 CIDR 拒绝启动；访问日志与 GORM 参数化日志不泄露数据库凭证、密文、分享 ID 与访问/撤销凭证。
-- [ ] **Goose 与三库兼容**：SQLite / PostgreSQL 17 / MySQL 8 三库均通过空库升级、重复启动幂等、Up/Down 回滚、幂等创建重放与冲突检测、撤销幂等重试、两步分批清理及 `job_leases` 租约互斥。
+- [x] **Goose 与三库兼容**：SQLite / PostgreSQL 17 / MySQL 8 三库均通过空库升级、重复启动幂等、Up/Down 回滚、幂等创建重放与冲突检测、撤销幂等重试、两步分批清理及 `job_leases` 租约互斥。
 - [ ] **端到端加密**：`packages/share-crypto` 跨端测试向量通过；数据库内仅存密文与摘要；缺少密码或密码错误时服务端不返回密文与过期时间；HTTP 非安全上下文（局域网自托管）下可正常加解密。
 - [ ] **三端联调**：Web/PWA（`:13300`）、Tauri 桌面版和 uTools 创建分享，独立浏览器打开 `/s/` 查看；验证密码保护、原文后续编辑不影响快照、切换默认站点后撤销旧分享、撤销后不可读及网络超时自动重试不重复创建。
-- [ ] **响应与异常**：验证限流（`RATE_LIMITED` + `retry_after_seconds`）、容量软上限（`SHARE_CAPACITY`）、大小边界、不存在/过期/已撤销统一返回 `SHARE_NOT_FOUND`、`Cache-Control: no-store`，以及 PWA 离线不拦截 `/s/` 与 `/api/`。
+- [x] **响应与异常**：验证限流（`RATE_LIMITED` + `retry_after_seconds`）、容量软上限（`SHARE_CAPACITY`）、大小边界、不存在/过期/已撤销统一返回 `SHARE_NOT_FOUND`、`Cache-Control: no-store`，以及 PWA 离线不拦截 `/s/` 与 `/api/`。
 - [ ] **部署兼容性**：验证默认 SQLite 挂载卷单容器（`13300:13200`）、Compose 内置 PG（`--profile postgres`）、外部 PG/MySQL 与 `SHARE_ENABLED=false` 纯静态模式四种部署；确认关闭分享时编辑器与 AI 代理（含 SSE）完全正常运行。
