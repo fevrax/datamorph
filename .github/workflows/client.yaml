@@ -1,18 +1,65 @@
 name: Client
-on: [pull_request, push]
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'apps/client/**'
+      - 'apps/viewer/**'
+      - 'apps/utools/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.eslintrc.json'
+      - '.eslintignore'
+      - '.npmrc'
+      - '.releaserc.json'
+      - 'scripts/desktop/**'
+      - 'deploy/Dockerfile'
+      - '.github/tests/**'
+      - '.github/workflows/**'
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/client/**'
+      - 'apps/viewer/**'
+      - 'apps/utools/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.eslintrc.json'
+      - '.eslintignore'
+      - '.npmrc'
+      - '.releaserc.json'
+      - 'scripts/desktop/**'
+      - 'deploy/Dockerfile'
+      - '.github/tests/**'
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   client:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v5
       - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: '22.14.0'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck && pnpm lint && pnpm test:regressions
-      - run: pnpm -r build && pnpm build:desktop && pnpm build:utools
+      - run: pnpm -r build && pnpm --filter @datamorph/client exec node ../../scripts/desktop/desktopBuild.mjs build && pnpm build:utools
       - run: |
           if rg -il '__TAURI|@tauri-apps|plugin:clipboard-manager|plugin:http' apps/client/dist; then
             exit 1

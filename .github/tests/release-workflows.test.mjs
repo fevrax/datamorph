@@ -77,7 +77,10 @@ test('desktop matrix stages all seven installers before publishing', () => {
     sha: '${{ needs.plan.outputs.sha }}',
   });
   assert.equal(desktop.permissions.contents, 'read');
-  assert.ok(desktop.on.pull_request);
+  assert.equal(desktop.on.pull_request, undefined);
+  assert.ok(desktop.on.workflow_call);
+  assert.ok('workflow_dispatch' in desktop.on);
+  assert.equal(desktop.concurrency['cancel-in-progress'], false);
 });
 
 test('a changed version or source SHA aborts before semantic-release writes a tag', () => {

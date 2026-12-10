@@ -33,13 +33,17 @@ jobs:
           node-version: '22.14.0'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:regressions
-      - run: pnpm build
       - name: Determine next version
         id: plan
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
         run: node scripts/desktop/releaseDesktop.mjs plan
+      - name: Run regression tests
+        if: steps.plan.outputs.version != ''
+        run: pnpm test:regressions
+      - name: Build client
+        if: steps.plan.outputs.version != ''
+        run: pnpm build
 
   desktop:
     needs: plan
