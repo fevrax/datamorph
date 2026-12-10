@@ -3,7 +3,7 @@
 > **关联 Issue**：[#39 支持链接分享功能](https://github.com/fevrax/datamorph/issues/39)
 > **技术设计终稿**：[Issue #39 设计定稿评论](https://github.com/fevrax/datamorph/issues/39#issuecomment-7549917592)
 > **工作分支**：`fevrax/issue-39` → `main`
-> **状态**：实施中，P0、P1 已完成，P2 实施中
+> **状态**：P0、P1、P2 开发任务已完成，待三端联调验收
 
 ---
 
@@ -33,7 +33,7 @@
 | --- | --- | --- | --- |
 | **P0** | 工程目录重构与 pnpm workspace 建立（零产品行为变更） | 7 | 已完成 |
 | **P1** | Protobuf/Connect 契约与 Go 单镜像服务端骨架（退役 Nginx） | 10 | 已完成 |
-| **P2** | 链接分享端到端实现（后端 `share`、加解密、查看页 `/s/`、三端 UI、CI 与验收） | 10 | 实施中 |
+| **P2** | 链接分享端到端实现（后端 `share`、加解密、查看页 `/s/`、三端 UI、CI 与验收） | 10 | 已完成 |
 | **验收** | 设计文档第 10.2 节全部 8 类验收用例核对 | 8 | 验收中 |
 
 ---
@@ -191,7 +191,7 @@
   - Desktop：在 `apps/desktop/src-tauri/` 引入 `tauri-plugin-http` 与对应权限配置，前端 `targets/desktop.ts` 使用 `@tauri-apps/plugin-http` 的 `fetch` 发起请求，无 CORS 限制。
   - uTools：新增 `apps/utools/preload.js` 暴露 Node/Electron 侧 `fetch` 能力，更新 `plugin.json`/`plugin-dev.json` 配置 `preload`，在 `targets/utools.ts` 接入该通道。
 
-- [ ] **P2-9 · 完善 CI 工作流与 Playwright E2E 测试**
+- [x] **P2-9 · 完善 CI 工作流与 Playwright E2E 测试**
   - 新增 `.github/workflows/contract.yaml`（`buf format --exit-code`、`buf lint`、`buf breaking`、`pnpm gen` 零 diff）。
   - 新增 `.github/workflows/server.yaml`（`go vet`、`golangci-lint` 含 `depguard`、SQLite + testcontainers PostgreSQL 17 + MySQL 8 三库 `go test -race`、`govulncheck`）。
   - 新增 `.github/workflows/client.yaml`（typecheck、lint、regressions、三端构建 + Web 产物不含 `@tauri-apps` 检查 + `apps/viewer` 产物体积与构建检查）。
