@@ -402,16 +402,6 @@ function DocumentWorkspace({
             ) : undefined
           }
           actions={[
-            ...(onShare && view !== "diff"
-              ? [
-                  {
-                    key: "share",
-                    label: t("分享文档"),
-                    icon: Share2,
-                    onPress: onShare,
-                  },
-                ]
-              : []),
             {
               key: "ai",
               label: t("AI 助手"),
@@ -498,6 +488,16 @@ function DocumentWorkspace({
                       ),
                   }),
                 )
+              : []),
+            ...(onShare && view !== "diff"
+              ? [
+                  {
+                    key: "share",
+                    label: t("分享"),
+                    icon: Share2,
+                    onPress: onShare,
+                  },
+                ]
               : []),
             {
               key: "download",

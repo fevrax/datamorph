@@ -16,6 +16,35 @@ async function openShareDialog(page: Page) {
   return page.getByRole("dialog", { name: "分享文档" });
 }
 
+async function toolbarActionLabels(page: Page): Promise<string[]> {
+  const actions = page.getByRole("group", { name: "文档操作", exact: true });
+  return actions
+    .locator('[aria-hidden="true"] button')
+    .evaluateAll((buttons) =>
+      buttons.map((button) => button.textContent?.trim() ?? "").filter(Boolean),
+    );
+}
+
+async function clickToolbarShare(page: Page) {
+  const actions = page.getByRole("group", { name: "文档操作", exact: true });
+  await expect(
+    actions.getByRole("button", {
+      name: "分享",
+      exact: true,
+      includeHidden: true,
+    }),
+  ).not.toHaveCount(0);
+  const direct = actions.getByRole("button", { name: "分享", exact: true });
+  if (await direct.isVisible()) {
+    await direct.click();
+    return;
+  }
+  await actions
+    .getByRole("button", { name: "更多文档操作", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "分享", exact: true }).click();
+}
+
 async function readActiveEditorContent(page: Page): Promise<string> {
   return page.evaluate(() => {
     const monacoRef = (
@@ -260,7 +289,27 @@ test("opens public /s/ and /s# links into new tabs while preserving existing tab
   const sharedJson = '{"service":"datamorph","shared":true}';
   await page.keyboard.insertText(sharedJson);
 
-  await page.getByRole("button", { name: "分享文档", exact: true }).click();
+  const actions = page.getByRole("group", { name: "文档操作", exact: true });
+  await expect(
+    actions.getByRole("button", {
+      name: "分享",
+      exact: true,
+      includeHidden: true,
+    }),
+  ).not.toHaveCount(0);
+  await expect(
+    actions.getByRole("button", {
+      name: "分享文档",
+      exact: true,
+      includeHidden: true,
+    }),
+  ).toHaveCount(0);
+  const actionLabels = await toolbarActionLabels(page);
+  const shareIndex = actionLabels.indexOf("分享");
+  expect(shareIndex).toBeGreaterThan(-1);
+  expect(actionLabels[shareIndex + 1]).toBe("下载");
+
+  await clickToolbarShare(page);
   await page.getByRole("button", { name: "创建分享" }).click();
   const link = await page.getByLabel("分享链接").inputValue();
   expect(link).toMatch(/\/s\/#.+/);
@@ -519,14 +568,20 @@ test("the uTools preload keeps revocation on the original share site", async ({
   await page.keyboard.insertText('{"from":"utools-preload"}');
 
   await selectSite(original);
-  await page.getByRole("button", { name: "分享文档", exact: true }).click();
+  await clickToolbarShare(page);
   await page.getByRole("button", { name: "创建分享" }).click();
   const link = await page.getByLabel("分享链接").inputValue();
   expect(new URL(link).origin).toBe(original);
   await page.keyboard.press("Escape");
   await selectSite(replacement);
   await expect(
-    page.getByRole("button", { name: "分享文档", exact: true }),
+    page
+      .getByRole("group", { name: "文档操作", exact: true })
+      .getByRole("button", {
+        name: "分享",
+        exact: true,
+        includeHidden: true,
+      }),
   ).toHaveCount(0);
 
   const viewer = await context.newPage();
