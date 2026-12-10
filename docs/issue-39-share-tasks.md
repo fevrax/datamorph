@@ -3,7 +3,7 @@
 > **关联 Issue**：[#39 支持链接分享功能](https://github.com/fevrax/datamorph/issues/39)
 > **技术设计终稿**：[Issue #39 设计定稿评论](https://github.com/fevrax/datamorph/issues/39#issuecomment-7549917592)
 > **工作分支**：`fevrax/issue-39` → `main`
-> **状态**：实施中，P0 工程迁移已完成，P1 实施中
+> **状态**：实施中，P0、P1 已完成，P2 实施中
 
 ---
 
@@ -32,7 +32,7 @@
 | 阶段 | 目标 | 任务数 | 状态 |
 | --- | --- | --- | --- |
 | **P0** | 工程目录重构与 pnpm workspace 建立（零产品行为变更） | 7 | 已完成 |
-| **P1** | Protobuf/Connect 契约与 Go 单镜像服务端骨架（退役 Nginx） | 10 | 实施中 |
+| **P1** | Protobuf/Connect 契约与 Go 单镜像服务端骨架（退役 Nginx） | 10 | 已完成 |
 | **P2** | 链接分享端到端实现（后端 `share`、加解密、查看页 `/s/`、三端 UI、CI 与验收） | 10 | 实施中 |
 | **验收** | 设计文档第 10.2 节全部 8 类验收用例核对 | 8 | 待开始 |
 
@@ -133,7 +133,7 @@
   - 实现 `apps/server/cmd/datamorph/main.go` 子命令：`serve`、`migrate up`、`migrate status`、`share delete <id>`（P2 接通删除逻辑）、`version`。
   - 在根目录 `package.json` 补充 `dev:server`、`db:up` 等本地开发脚本。
 
-- [ ] **P1-10 · 构建单镜像与 Compose 部署配置并完成 P1 验证**
+- [x] **P1-10 · 构建单镜像与 Compose 部署配置并完成 P1 验证**
   - 重写 `deploy/Dockerfile`：三阶段构建（`node:22-slim` → `golang:1.25` `CGO_ENABLED=0` 静态编译 + 准备 `65532:65532` 属主 `/data` 目录 → `distroless/static:nonroot`，`EXPOSE 13200`，`ENTRYPOINT ["/datamorph", "serve"]`）。
   - 重写 `deploy/docker-compose.yml`（`${APP_PORT:-13300}:13200`、默认 `/data` 持久化卷启用 SQLite、可选 `profiles: [postgres]` 启动 `postgres:17-alpine`）、`deploy/docker-compose.dev.yml` 与 `deploy/.env.example`（包含 `APP_PORT=13300`、`DATABASE_URL` 示例与 AI/Share 变量说明）。
   - P1 验证：`buf lint`、`pnpm gen` 零 diff、`go test -race ./...`、`golangci-lint run`；构建并运行单镜像验证 `SHARE_ENABLED=false`（静态资源、缓存头、SPA 回退、AI 代理 SSE 与 503/403/429 规则）及默认 SQLite 启动就绪（`/healthz`、`/readyz`、`GetServerInfo`）。
