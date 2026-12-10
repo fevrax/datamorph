@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Datamorph · 分享文档</title>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">分享文档</h1>
+      <form id="unlock" hidden>
+        <label for="password">分享密码</label>
+        <input id="password" type="password" autocomplete="off" required />
+        <button type="submit">查看文档</button>
+      </form>
+      <p id="status" role="status" aria-live="polite"></p>
+      <button id="retry" type="button" hidden>重试</button>
+      <section id="document" aria-label="共享内容" hidden>
+        <p id="metadata"></p>
+        <button id="copy" type="button">复制全文</button>
+        <pre id="content" tabindex="0"></pre>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

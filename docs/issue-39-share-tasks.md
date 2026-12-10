@@ -168,7 +168,7 @@
     - `{title, content, language}` JSON 编码 → gzip 压缩 → AES-256-GCM 加密，输出 `version(1) ‖ nonce(12) ‖ ct ‖ tag(16)` 及逆向解密验证。
   - 提供确定性跨端测试向量与完整单元测试（空正文、中文、多行、大文档、错误密码、篡改密文、HTTP 环境模拟）。
 
-- [ ] **P2-5 · 实现独立轻量查看页 `apps/viewer/`**
+- [x] **P2-5 · 实现独立轻量查看页 `apps/viewer/`**
   - 创建独立 Vite 应用 `apps/viewer/`（零 React / Monaco 依赖，不注册 Service Worker，构建产物约 50 KB），输出并内嵌至 Go `webui` 的 `/s/` 路径。
   - 解析 `#fragment`：无密码模式直接派生 `accessToken` 调用 `ReadShare` 并解密展示；带 `.p` 标记时先弹出密码输入框，通过校验前不暴露密文与过期时间。
   - 以纯文本只读安全渲染标题、正文、语言标识与绝对过期时间（防范 XSS，提供一键复制全文）。
