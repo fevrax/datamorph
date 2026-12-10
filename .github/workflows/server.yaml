@@ -1,5 +1,31 @@
 name: Server
-on: [pull_request, push]
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'apps/server/**'
+      - 'proto/**'
+      - '.golangci.yml'
+      - '.github/workflows/server.yaml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/server/**'
+      - 'proto/**'
+      - '.golangci.yml'
+      - '.github/workflows/server.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   server:
     runs-on: ubuntu-latest
