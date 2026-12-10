@@ -25,9 +25,21 @@ func New(capacity, requests int, window time.Duration) *Limiter {
 
 // Wait returns zero for admitted requests or an integral retry delay in seconds.
 func (l *Limiter) Wait(key string, now time.Time) int64 {
+	return l.check(key, now, true)
+}
+
+// RetryAfter checks whether a token is available without consuming it.
+func (l *Limiter) RetryAfter(key string, now time.Time) int64 {
+	return l.check(key, now, false)
+}
+
+func (l *Limiter) check(key string, now time.Time, consume bool) int64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	bucket, found := l.keys.Get(key)
+	if !found && !consume {
+		return 0
+	}
 	if !found {
 		bucket = rate.NewLimiter(l.rate, l.burst)
 		l.keys.Add(key, bucket)
@@ -35,6 +47,9 @@ func (l *Limiter) Wait(key string, now time.Time) int64 {
 	reservation := bucket.ReserveN(now, 1)
 	delay := reservation.DelayFrom(now)
 	if delay <= 0 {
+		if !consume {
+			reservation.CancelAt(now)
+		}
 		return 0
 	}
 	reservation.CancelAt(now)

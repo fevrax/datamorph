@@ -33,7 +33,7 @@
 | --- | --- | --- | --- |
 | **P0** | 工程目录重构与 pnpm workspace 建立（零产品行为变更） | 7 | 已完成 |
 | **P1** | Protobuf/Connect 契约与 Go 单镜像服务端骨架（退役 Nginx） | 10 | 实施中 |
-| **P2** | 链接分享端到端实现（后端 `share`、加解密、查看页 `/s/`、三端 UI、CI 与验收） | 10 | 待开始 |
+| **P2** | 链接分享端到端实现（后端 `share`、加解密、查看页 `/s/`、三端 UI、CI 与验收） | 10 | 实施中 |
 | **验收** | 设计文档第 10.2 节全部 8 类验收用例核对 | 8 | 待开始 |
 
 ---
@@ -148,7 +148,7 @@
   - 创建 `apps/server/internal/migrations/registry.go` 与 `00001_init.go`：使用独立冻结快照结构体 `shareV1`（`shares` 表 + `idx_shares_expires_at` 索引）与 `jobLeaseV1`（`job_leases` 表），通过 GORM `Migrator` 实现 `Up` / `Down`。
   - 编写跨三库迁移集成测试（SQLite 内存库 + `testcontainers-go` PostgreSQL 17 + `testcontainers-go` MySQL 8）：覆盖空库升级、重复执行幂等、`Down` 回滚与再次 `Up`。
 
-- [ ] **P2-2 · 实现 `internal/share` 模块（模型、跨库仓储、服务、处理器与清理任务）**
+- [x] **P2-2 · 实现 `internal/share` 模块（模型、跨库仓储、服务、处理器与清理任务）**
   - `model.go`：定义 `Record`（32 位小写 hex 主键 `size:32`、无长度 `[]byte` 适配 `bytea`/`longblob`/`blob`、`size_bytes`、UTC `CreatedAt`/`ExpiresAt`）。
   - `repo.go`：实现跨三库可移植操作——`OnConflict{DoNothing: true}` 幂等写入与回查冲突比对、未过期读取、物理删除、容量统计查询、`SELECT id ... LIMIT 500` + `DELETE WHERE id IN (?)` 两步分批过期删除。
   - `service.go`：实现 `CreateShare`（重放判定 `replayed=true` / 冲突 `SHARE_CONFLICT`、容量软上限 `SHARE_CAPACITY`、`SHARE_DISABLED`、TTL 计算）、`ReadShare`（常量时间校验 `SHA-256(accessToken)`，错误返回 `SHARE_ACCESS_DENIED`，不存在/过期/已撤销统一返回 `SHARE_NOT_FOUND`）、`RevokeShare`（常量时间校验 `SHA-256(revokeToken)`，不存在/已过期幂等成功）。

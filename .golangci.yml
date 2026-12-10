@@ -10,6 +10,7 @@ linters:
           files:
             - '**/internal/meta/**/*.go'
             - '**/internal/share/**/*.go'
+            - '!**/*_test.go'
           allow:
             - $gostd
             - connectrpc.com/
