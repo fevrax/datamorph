@@ -1,0 +1,28 @@
+services:
+  datamorph:
+    image: fevrax/datamorph
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - '${APP_PORT:-13300}:13200'
+    volumes:
+      - datamorph-data:/data
+  postgres:
+    image: postgres:17-alpine
+    profiles: [postgres]
+    environment:
+      POSTGRES_DB: datamorph
+      POSTGRES_USER: datamorph
+      POSTGRES_PASSWORD: '${POSTGRES_PASSWORD:-datamorph-dev}'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U datamorph -d datamorph']
+      interval: 3s
+      timeout: 3s
+      retries: 15
+volumes:
+  datamorph-data:
+  postgres-data:

@@ -1,0 +1,37 @@
+{
+  "preload": "preload.js",
+  "main": "index.html",
+  "logo": "logo.png",
+  "features": [
+    {
+      "code": "datamorph",
+      "explain": "Datamorph · 数据处理工作台",
+      "cmds": [
+        "json",
+        "datamorph",
+        "数据转换",
+        "格式化",
+        {
+          "type": "regex",
+          "label": "Json 格式化",
+          "match": "/^\\s*(\\{[\\s\\S]*\\}|\\[[\\s\\S]*\\])\\s*$/i",
+          "minLength": 2
+        }
+      ]
+    },
+    {
+      "code": "datamorph-text",
+      "explain": "在 Datamorph 编辑器中打开任意文本",
+      "cmds": [
+        {
+          "type": "over",
+          "label": "Datamorph 编辑",
+          "minLength": 5
+        }
+      ]
+    }
+  ],
+  "pluginSetting": {
+    "single": false
+  }
+}

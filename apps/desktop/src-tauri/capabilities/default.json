@@ -1,0 +1,30 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-destroy",
+    "clipboard-manager:allow-read-text",
+    "clipboard-manager:allow-write-text",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "http://*:*/api/datamorph.meta.v1.MetaService/GetServerInfo" },
+        { "url": "https://*:*/api/datamorph.meta.v1.MetaService/GetServerInfo" },
+        { "url": "http://*:*/api/datamorph.share.v1.ShareService/*" },
+        { "url": "https://*:*/api/datamorph.share.v1.ShareService/*" }
+      ]
+    },
+    "dialog:allow-save",
+    "fs:allow-write-file",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://*" },
+        { "url": "http://*" },
+        { "url": "mailto:*" }
+      ]
+    }
+  ]
+}

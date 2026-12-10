@@ -15,6 +15,22 @@
    git checkout -b feature/your-feature-name
    ```
 
+### 工作区与服务端
+
+主前端在 `apps/client`，独立查看页在 `apps/viewer`，Go 服务在 `apps/server`。`packages` 保存共享 TypeScript 代码，`proto` 保存 Connect 契约，`deploy` 保存容器部署文件。
+
+安装 Go 1.27.5 和 Node.js 22 后，从根目录运行：
+
+```bash
+pnpm gen                              # Buf 生成 Go 与 TypeScript 契约
+pnpm dev:server                       # Go :13200，默认使用仓库 data/ 目录
+pnpm dev                              # Web :13300，将 /api/ 和 /s/ 转发至 Go
+pnpm db:up                            # 可选，本地 PostgreSQL 17
+DATAMORPH_TEST_CONTAINERS=1 go -C apps/server test -race ./...
+```
+
+修改契约后提交生成文件。Go 迁移在 `apps/server/internal/migrations` 中按版本注册，使用该版独立的数据库结构快照。Compose 分享端到端测试使用 `pnpm test:e2e share.spec.ts`。
+
 ### 桌面端开发
 
 安装 Rust stable 和对应系统的 [Tauri v2 开发依赖](https://v2.tauri.app/start/prerequisites/)，再运行：
@@ -26,7 +42,7 @@ pnpm tauri build                # 打包当前系统的应用（macOS 生成 .ap
 pnpm package:mac                # 在 macOS 上生成当前架构的 DMG
 ```
 
-`pnpm build` 生成 Web 产物 `dist/`（含 PWA）。构建 uTools 时将 `BUILD_TARGET` 设为 `utools`，运行 `pnpm build` 后使用 `dist-utools/`。
+`pnpm build` 生成 Web 产物 `apps/client/dist/`（含 PWA）。运行 `pnpm build:utools` 后使用 `apps/client/dist-utools/`。
 
 ## 提交规范
 

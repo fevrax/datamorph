@@ -1,0 +1,23 @@
+name: Server
+on: [pull_request, push]
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/server
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/server/go.mod
+          cache-dependency-path: apps/server/go.sum
+      - run: go vet ./...
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.16.0
+          working-directory: apps/server
+      - run: go test -race -timeout 12m ./...
+        env:
+          DATAMORPH_TEST_CONTAINERS: '1'
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...

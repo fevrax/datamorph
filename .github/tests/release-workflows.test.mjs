@@ -8,11 +8,11 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { findTaggedDraft, finishDesktopRelease, sourceMarker } from '../../config/desktopReleaseGitHub.mjs';
+import { findTaggedDraft, finishDesktopRelease, sourceMarker } from '../../scripts/desktop/desktopReleaseGitHub.mjs';
 import test from 'node:test';
 import yaml from 'js-yaml';
-import { desktopAssetNames, validateDesktopAssets } from '../../config/desktopArtifacts.mjs';
-import { prepare, verifyRelease } from '../../config/verifyDesktopRelease.mjs';
+import { desktopAssetNames, validateDesktopAssets } from '../../scripts/desktop/desktopArtifacts.mjs';
+import { prepare, verifyRelease } from '../../scripts/desktop/verifyDesktopRelease.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -47,8 +47,8 @@ for (const [name, messages, expected] of cases) {
   });
 }
 
-test('config discovery uses package.json, not either .releaserc', () => {
-  assert.equal(config.filepath, `${root}package.json`);
+test('config discovery uses the single .releaserc.json', () => {
+  assert.equal(config.filepath, `${root}.releaserc.json`);
 });
 
 const desktop = yaml.load(read('.github/workflows/desktop.yaml'));
@@ -115,12 +115,15 @@ test('workflow wiring requires a successful release and checks out its SHA', () 
 });
 
 test('lockfile dependency specifiers match package.json', () => {
-  const pkg = JSON.parse(read('package.json'));
-  const locked = yaml.load(read('pnpm-lock.yaml')).importers['.'];
-  for (const group of ['dependencies', 'devDependencies']) {
-    assert.deepEqual(Object.keys(locked[group]).sort(), Object.keys(pkg[group]).sort());
-    for (const [name, specifier] of Object.entries(pkg[group])) {
-      assert.equal(locked[group][name].specifier, specifier, name);
+  const { importers } = yaml.load(read('pnpm-lock.yaml'));
+  for (const [directory, locked] of Object.entries(importers)) {
+    const pkg = JSON.parse(read(`${directory}/package.json`));
+    for (const group of ['dependencies', 'devDependencies']) {
+      const dependencies = pkg[group] ?? {};
+      assert.deepEqual(Object.keys(locked[group] ?? {}).sort(), Object.keys(dependencies).sort());
+      for (const [name, specifier] of Object.entries(dependencies)) {
+        assert.equal(locked[group][name].specifier, specifier, `${directory}: ${name}`);
+      }
     }
   }
 });
@@ -147,13 +150,13 @@ test('Docker frontend build receives the same version and final SHA as the image
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
-  const builder = read('Dockerfile').split('FROM nginx:alpine')[0];
+  const builder = read('deploy/Dockerfile').split(' AS server')[0];
   for (const name of ['APP_VERSION', 'APP_COMMIT_SHA', 'APP_BUILD_TIME']) {
     assert.ok(builder.includes(`ARG ${name}\n`));
     assert.ok(builder.includes(`${name}="$${name}"`));
   }
   assert.match(builder, /RUN APP_VERSION=.*pnpm build/);
-  assert.match(read('vite.config.ts'), /__APP_BUILD_INFO__: JSON.stringify\(readAppBuildInfo\(process.env, command\)\)/);
+  assert.match(read('apps/client/vite.config.ts'), /__APP_BUILD_INFO__: JSON.stringify\(readAppBuildInfo\(process.env, command\)\)/);
 });
 
 test('a failed asset upload resumes the same draft and only publishes a complete release', async () => {

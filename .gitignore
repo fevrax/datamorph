@@ -20,6 +20,7 @@ docs/*
 !docs/redesign/
 !docs/jsonpath.md
 !docs/desktop-app-prd.md
+!docs/issue-39-share-tasks.md
 
 # Editor directories and files
 .vscode/*
@@ -49,7 +50,12 @@ bun.lockb
 !.env.example
 
 # Tauri generated files
-/src-tauri/target/
-/src-tauri/gen/
-/dist-desktop/
-/dist-utools/
+/apps/desktop/src-tauri/target/
+/apps/desktop/src-tauri/gen/
+/apps/client/dist-desktop/
+/apps/client/dist-utools/
+
+/data/
+!/apps/server/internal/webui/dist/
+/apps/server/internal/webui/dist/*
+!/apps/server/internal/webui/dist/placeholder.txt

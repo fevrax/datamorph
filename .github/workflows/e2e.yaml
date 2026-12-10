@@ -1,0 +1,26 @@
+name: Share E2E
+on: [pull_request, push]
+jobs:
+  share:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: docker compose -f deploy/docker-compose.dev.yml up -d --build datamorph
+      - run: curl --fail --retry 15 --retry-all-errors --retry-delay 2 http://127.0.0.1:13300/readyz
+      - run: pnpm test:e2e share.spec.ts
+      - if: failure()
+        run: docker compose -f deploy/docker-compose.dev.yml logs datamorph
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: share-playwright
+          path: artifacts/
+      - if: always()
+        run: docker compose -f deploy/docker-compose.dev.yml down -v

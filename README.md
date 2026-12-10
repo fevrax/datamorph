@@ -40,20 +40,36 @@
 
 ## Docker 部署
 
-在仓库根目录执行以下命令，使用 Docker Hub 上发布的镜像。服务启动后打开 [http://localhost:3300](http://localhost:3300)。可以在 `.env` 中修改 `APP_PORT`。
+在仓库根目录执行以下命令，使用 Docker Hub 上发布的镜像。服务启动后打开 [http://localhost:13300](http://localhost:13300)。可以在 `.env` 中修改 `APP_PORT`。
 
 ```bash
-cp .env.example .env
-docker compose up -d
+cp deploy/.env.example deploy/.env
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d
 ```
 
-如需从当前源码构建，使用 `docker compose -f docker-compose-dev.yml up -d --build`。已发布的镜像标签见 [Docker Hub](https://hub.docker.com/r/fevrax/datamorph/tags)。
+如需从当前源码构建，使用 `docker compose --env-file deploy/.env -f deploy/docker-compose.dev.yml up -d --build`。已发布的镜像标签见 [Docker Hub](https://hub.docker.com/r/fevrax/datamorph/tags)。
+
+### 链接分享
+
+右键单击普通文档标签并选择「分享文档」。创建端在本地加密标题、正文和语言快照，查看者用浏览器打开链接；也可以加设密码。链接片段包含解密所需的信息，请通过可信渠道分享。原文的后续修改不改变快照。
+
+在「导入与新建 → 我的分享」复制或撤销由当前安装创建的链接。清除本地数据会丢失撤销凭证；撤销后，接收者已经保存的副本仍可保留。桌面端和 uTools 默认使用 `https://data.ssooai.com`，可在通用设置中切换站点。
+
+### 部署与升级
+
+新镜像由 Go 在容器内监听 `13200`。自定义端口映射请将容器端口从 `80` 改为 `13200`；默认 Compose 映射为 `13300:13200`。更新 Compose 文件并保留 `/data` 数据卷，默认 SQLite 数据库为 `/data/datamorph.db`。旧的 Nginx 配置与代理脚本可从部署中移除。
+
+- 内置 PostgreSQL 17：在 `deploy/.env` 设置 `POSTGRES_PASSWORD`，按同一凭证设置 `DATABASE_URL=postgres://datamorph:密码@postgres:5432/datamorph?sslmode=disable`，再使用 `docker compose --env-file deploy/.env -f deploy/docker-compose.yml --profile postgres up -d`。URI 中的保留字符需要百分号编码。
+- 外部 PostgreSQL 或 MySQL 8：通过 `DATABASE_URL` 指定连接，例如 `mysql://datamorph:密码@mysql:3306/datamorph`。启动会自动运行版本化迁移。
+- YAML 配置：参考 `apps/server/config.example.yaml`，挂载到容器内并设置 `CONFIG_FILE`。同名环境变量优先。只需编辑器与 AI 代理时，设置 `SHARE_ENABLED=false`。
+
+管理员可以运行 `docker compose -f deploy/docker-compose.yml exec datamorph /datamorph share delete <id>` 删除分享，参数取链接 `#` 后第一个 `.` 之前的 ID。
 
 ### 配置 AI
 
 本地编辑、转换等常规工具可直接使用。使用 AI 功能时，在「设置 → AI 设置」中选择站点 API 或填写私有 OpenAI 兼容 API，uTools 环境还可使用 uTools AI。
 
-自部署站点可在根目录的 [`.env.example`](.env.example) 基础上配置 `.env`，由 Docker 的 Nginx 或本地 Vite 服务代理请求：
+自部署站点可在 [`deploy/.env.example`](deploy/.env.example) 基础上配置 `deploy/.env`，由 Datamorph Go 服务代理请求：
 
 | 变量 | 用途 |
 | --- | --- |
@@ -61,18 +77,19 @@ docker compose up -d
 | `OPENAI_API_KEY` | 站点使用的服务端密钥。留空时关闭站点 AI。 |
 | `OPENAI_MODELS` | 可选。用英文逗号分隔模型 ID。留空时从供应商获取模型列表。 |
 
-修改后重新执行 `docker compose up -d`，本地开发则重启 `pnpm dev`。密钥只放在服务端 `.env`，公开部署可在供应商后台为站点密钥设置额度限制。
+修改后重新执行 `docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d`，本地开发则重启 `pnpm dev:server`。密钥只放在服务端 `.env`，公开部署可在供应商后台为站点密钥设置额度限制。
 
 ## 本地开发
 
-使用 Node.js 22（与发布工作流一致）和项目指定的 pnpm 9。在仓库根目录执行：
+使用 Node.js 22、项目指定的 pnpm 9 和 Go 1.27.5。在仓库根目录执行：
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm dev
+pnpm dev:server # 终端 1，127.0.0.1:13200
+pnpm dev        # 终端 2，127.0.0.1:13300
 ```
 
-打开 Vite 输出的本地地址。`pnpm build` 生成 Web / PWA 产物 `dist/`，`pnpm preview` 可预览构建结果，`pnpm test:regressions` 运行回归测试。桌面端开发、uTools 构建和提交规范见[贡献指南](CONTRIBUTING.md)。
+打开 Vite 输出的本地地址。`pnpm build` 生成 Web / PWA 产物 `apps/client/dist/`，`pnpm preview` 可预览构建结果，`pnpm test:regressions` 运行回归测试。桌面端开发、uTools 构建和提交规范见[贡献指南](CONTRIBUTING.md)。
 
 ## 项目链接
 

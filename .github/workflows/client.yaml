@@ -1,0 +1,25 @@
+name: Client
+on: [pull_request, push]
+jobs:
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck && pnpm lint && pnpm test:regressions
+      - run: pnpm -r build && pnpm build:desktop && pnpm build:utools
+      - run: |
+          if rg -il '__TAURI|@tauri-apps|plugin:clipboard-manager|plugin:http' apps/client/dist; then
+            exit 1
+          fi
+          test -s apps/client/dist/manifest.webmanifest
+          test -s apps/client/dist-desktop/index.html
+          cmp apps/client/dist-utools/plugin.json apps/utools/plugin.json
+          cmp apps/client/dist-utools/preload.js apps/utools/preload.js
+          test -z "$(find apps/viewer/dist -name 'sw.js')"
+          test "$(gzip -c apps/viewer/dist/assets/*.js | wc -c)" -lt 70000

@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package datamorph.meta.v1;
+
+import "datamorph/share/v1/share.proto";
+
+service MetaService {
+  rpc GetServerInfo(GetServerInfoRequest) returns (GetServerInfoResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message GetServerInfoRequest {}
+
+message GetServerInfoResponse {
+  string version = 1;
+  bool share_enabled = 2;
+  uint32 share_max_bytes = 3;
+  repeated datamorph.share.v1.ShareTTL share_ttls = 4;
+  string min_client_version = 5;
+}

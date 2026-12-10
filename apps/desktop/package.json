@@ -1,0 +1,1 @@
+{"name":"@datamorph/desktop","private":true,"scripts":{"dev:desktop":"pnpm -w dev:desktop","build:desktop":"pnpm -w build:desktop"}}

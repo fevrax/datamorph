@@ -1,9 +1,0 @@
-services:
-  datamorph:
-    image: fevrax/datamorph
-    container_name: datamorph
-    restart: always
-    env_file:
-      - .env
-    ports:
-      - "${APP_PORT:-3300}:80"
