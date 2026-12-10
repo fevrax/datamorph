@@ -1,7 +1,10 @@
 package db
 
 import (
+	"bytes"
+	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	mysqlDriver "github.com/go-sql-driver/mysql"
@@ -55,5 +58,35 @@ func TestDialectRouting(t *testing.T) {
 	}
 	if _, err := dialector("unsupported://localhost/data"); err == nil {
 		t.Fatal("unsupported schemes must be rejected")
+	}
+}
+
+func TestDatabaseLogsOmitCredentialsAndQueryArguments(t *testing.T) {
+	var output bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&output, nil))
+	const credential = "test-database-secret"
+	_, err := Open(t.Context(), "postgres://redact:"+credential+"@127.0.0.1:1/redact", 1, log)
+	if err == nil {
+		t.Fatal("expected the database connection to fail")
+	}
+	conn, err := Open(t.Context(), "sqlite::memory:", 1, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := conn.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+	secrets := []string{"test-share-id", "test-ciphertext", "test-access-token", "test-revoke-token"}
+	args := []any{secrets[0], secrets[1], secrets[2], secrets[3]}
+	err = conn.Exec("INSERT INTO unavailable_share_table VALUES (?, ?, ?, ?)", args...).Error
+	if err == nil || !strings.Contains(output.String(), "Database operation failed") {
+		t.Fatal("expected a logged database statement failure")
+	}
+	for _, secret := range append(secrets, credential, "unavailable_share_table") {
+		if strings.Contains(output.String(), secret) {
+			t.Fatal("database logs contain a statement or sensitive value")
+		}
 	}
 }
