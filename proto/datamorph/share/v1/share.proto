@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package datamorph.share.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+service ShareService {
+  rpc CreateShare(CreateShareRequest) returns (CreateShareResponse);
+  rpc ReadShare(ReadShareRequest) returns (ReadShareResponse);
+  rpc RevokeShare(RevokeShareRequest) returns (RevokeShareResponse);
+}
+
+enum ShareTTL {
+  SHARE_TTL_UNSPECIFIED = 0;
+  SHARE_TTL_1H = 1;
+  SHARE_TTL_1D = 2;
+  SHARE_TTL_7D = 3;
+  SHARE_TTL_30D = 4;
+}
+
+message CreateShareRequest {
+  bytes id = 1 [(buf.validate.field).bytes.len = 16];
+  bytes ciphertext = 2 [(buf.validate.field).bytes = {
+    min_len: 29
+    max_len: 1200000
+  }];
+  bytes access_hash = 3 [(buf.validate.field).bytes.len = 32];
+  bytes revoke_hash = 4 [(buf.validate.field).bytes.len = 32];
+  ShareTTL ttl = 5 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+message CreateShareResponse {
+  google.protobuf.Timestamp expires_at = 1;
+  bool replayed = 2;
+}
+
+message ReadShareRequest {
+  bytes id = 1 [(buf.validate.field).bytes.len = 16];
+  bytes access_token = 2 [(buf.validate.field).bytes.len = 32];
+}
+message ReadShareResponse {
+  bytes ciphertext = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message RevokeShareRequest {
+  bytes id = 1 [(buf.validate.field).bytes.len = 16];
+  bytes revoke_token = 2 [(buf.validate.field).bytes.len = 32];
+}
+message RevokeShareResponse {}

@@ -1,0 +1,11 @@
+version: v2
+modules:
+  - path: proto
+deps:
+  - buf.build/bufbuild/protovalidate
+lint:
+  use: [STANDARD]
+  ignore_only:
+    ENUM_VALUE_PREFIX: [proto/datamorph/common/v1/errors.proto]
+breaking:
+  use: [WIRE_JSON]

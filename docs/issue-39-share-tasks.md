@@ -3,7 +3,7 @@
 > **关联 Issue**：[#39 支持链接分享功能](https://github.com/fevrax/datamorph/issues/39)
 > **技术设计终稿**：[Issue #39 设计定稿评论](https://github.com/fevrax/datamorph/issues/39#issuecomment-7549917592)
 > **工作分支**：`fevrax/issue-39` → `main`
-> **状态**：实施中，P0 工程迁移已完成
+> **状态**：实施中，P0 工程迁移已完成，P1 实施中
 
 ---
 
@@ -32,7 +32,7 @@
 | 阶段 | 目标 | 任务数 | 状态 |
 | --- | --- | --- | --- |
 | **P0** | 工程目录重构与 pnpm workspace 建立（零产品行为变更） | 7 | 已完成 |
-| **P1** | Protobuf/Connect 契约与 Go 单镜像服务端骨架（退役 Nginx） | 10 | 待开始 |
+| **P1** | Protobuf/Connect 契约与 Go 单镜像服务端骨架（退役 Nginx） | 10 | 实施中 |
 | **P2** | 链接分享端到端实现（后端 `share`、加解密、查看页 `/s/`、三端 UI、CI 与验收） | 10 | 待开始 |
 | **验收** | 设计文档第 10.2 节全部 8 类验收用例核对 | 8 | 待开始 |
 
@@ -82,24 +82,24 @@
 
 > **里程碑目标**：建立 `proto/` 契约与代码生成链路，交付可运行的 Go 服务端骨架（`meta`、`webui`、`aiproxy`、`config`、`platform/*`）并切为 `:13200` 非 root 单镜像、退役 Nginx；`SHARE_ENABLED=false` 时与原 Nginx 镜像行为完全一致，默认 SQLite 可正常启动就绪。
 
-- [ ] **P1-1 · 初始化 Buf 工具链与 Protobuf 契约**
+- [x] **P1-1 · 初始化 Buf 工具链与 Protobuf 契约**
   - 安装根目录开发依赖 `@bufbuild/buf`、`@bufbuild/protoc-gen-es`，新增 `buf.yaml`、`buf.gen.yaml` 并生成 `buf.lock`（拉取 `buf.build/bufbuild/protovalidate`）。
   - 编写三份契约文件：
     - `proto/datamorph/common/v1/errors.proto`（`ErrorReason`、`ErrorDetail`）
     - `proto/datamorph/meta/v1/meta.proto`（`MetaService.GetServerInfo`，标注 `NO_SIDE_EFFECTS`）
     - `proto/datamorph/share/v1/share.proto`（`ShareService`、`ShareTTL` 及 `protovalidate` 长度/枚举校验规则）
 
-- [ ] **P1-2 · 创建前端契约包 `packages/api/`**
+- [x] **P1-2 · 创建前端契约包 `packages/api/`**
   - 配置 `packages/api/package.json`（依赖 `@connectrpc/connect`、`@connectrpc/connect-web`、`@bufbuild/protobuf` v2）。
   - 实现 `packages/api/src/transport.ts`（生产二进制 Protobuf / 开发 JSON 编码、支持注入自定义 `fetch` 与 `baseUrl`）与 `packages/api/src/errors.ts`（将 Connect 错误解析为强类型 `AppError{reason, metadata}`）。
   - 在根目录添加 `pnpm gen` 脚本串联 `buf generate`（输出到 `apps/server/internal/gen/` 与 `packages/api/src/gen/`）。
 
-- [ ] **P1-3 · 初始化 Go Module、代码生成工具与静态检查**
+- [x] **P1-3 · 初始化 Go Module、代码生成工具与静态检查**
   - 创建 `apps/server/go.mod`（`module github.com/fevrax/datamorph/apps/server`，Go 1.25），通过 `tool` 指令锁定 `protoc-gen-go` 与 `protoc-gen-connect-go`。
   - 执行 `pnpm gen` 生成首批 Go 与 TS 契约代码并核对编译通过。
   - 新增根目录 `.golangci.yml`，配置 `depguard` 规则强制模块边界（业务模块 `meta`、`share` 仅可依赖 `platform` 与 `gen`，严禁互相 import）。
 
-- [ ] **P1-4 · 实现配置加载与启动期校验（`internal/config/`）**
+- [x] **P1-4 · 实现配置加载与启动期校验（`internal/config/`）**
   - 实现 `defaults < YAML config (--config / CONFIG_FILE, KnownFields(true)) < 环境变量` 加载链路。
   - 覆盖全部配置项：`server.{listen_addr,trusted_proxies}`、`database.{url,max_conns,migrate_on_start}`、`share.{enabled,max_records,max_total_bytes}`、`ai.{base_url,api_key,models}`、`log.{level,format}`、`dev.reflection`。
   - 实现启动期严格校验（非法 `DATABASE_URL` scheme、未知 YAML 字段、非法 `TRUSTED_PROXIES` CIDR、非法 AI 上游配置立即报错退出并指出字段名）与 `DATABASE_URL`/密钥脱敏输出。

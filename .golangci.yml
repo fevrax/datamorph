@@ -1,0 +1,19 @@
+version: '2'
+linters:
+  enable:
+    - depguard
+  settings:
+    depguard:
+      rules:
+        domain-boundaries:
+          list-mode: strict
+          files:
+            - '**/internal/meta/**/*.go'
+            - '**/internal/share/**/*.go'
+          allow:
+            - $gostd
+            - connectrpc.com/
+            - google.golang.org/protobuf/
+            - gorm.io/gorm
+            - github.com/fevrax/datamorph/apps/server/internal/gen/
+            - github.com/fevrax/datamorph/apps/server/internal/platform/
