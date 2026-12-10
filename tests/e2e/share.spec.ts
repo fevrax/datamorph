@@ -252,8 +252,8 @@ test("the uTools preload keeps revocation on the original share site", async ({
   const viewer = await context.newPage();
   await viewer.goto(link);
   await expect(viewer.locator("#document")).toBeVisible();
-  await page.getByRole("button", { name: "导入与新建" }).click();
-  await page.getByRole("menuitem", { name: "我的分享" }).click();
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "我的分享", exact: true }).click();
   await page.getByRole("button", { name: "撤销分享" }).click();
   await expect(page.getByText("暂无本地分享记录。")).toBeVisible();
   expect(

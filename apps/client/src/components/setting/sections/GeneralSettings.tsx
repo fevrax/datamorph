@@ -1,3 +1,4 @@
+import { MyShares } from "@/features/share/ShareDialogs";
 import { buildTarget, getUtoolsHost } from "@/platform";
 import {
   DEFAULT_SHARE_SITE,
@@ -63,6 +64,7 @@ export function GeneralSettings() {
     onOpen: onConfirmOpen,
     onClose: onConfirmClose,
   } = useDisclosure();
+  const [showShares, setShowShares] = useState(false);
   const [pendingValue, setPendingValue] = useState<boolean | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
 
@@ -272,6 +274,16 @@ export function GeneralSettings() {
           </SettingRow>
         </SectionCard>
       )}
+      <SectionCard>
+        <SettingRow
+          title={t("我的分享")}
+          icon="solar:global-bold"
+          tone="primary"
+        >
+          <Button onPress={() => setShowShares(true)}>{t("我的分享")}</Button>
+        </SettingRow>
+      </SectionCard>
+      {showShares && <MyShares onClose={() => setShowShares(false)} />}
       <GroupLabel>{t("危险操作")}</GroupLabel>
       <SectionCard>
         <SettingRow

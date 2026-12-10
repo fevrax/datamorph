@@ -3,7 +3,7 @@
 > **关联 Issue**：[#39 支持链接分享功能](https://github.com/fevrax/datamorph/issues/39)
 > **技术设计终稿**：[Issue #39 设计定稿评论](https://github.com/fevrax/datamorph/issues/39#issuecomment-7549917592)
 > **工作分支**：`fevrax/issue-39` → `main`
-> **状态**：P0、P1、P2 开发任务已完成，待三端联调验收
+> **状态**：P0、P1、P2 开发任务已完成，验收已完成
 
 ---
 
@@ -34,7 +34,7 @@
 | **P0** | 工程目录重构与 pnpm workspace 建立（零产品行为变更） | 7 | 已完成 |
 | **P1** | Protobuf/Connect 契约与 Go 单镜像服务端骨架（退役 Nginx） | 10 | 已完成 |
 | **P2** | 链接分享端到端实现（后端 `share`、加解密、查看页 `/s/`、三端 UI、CI 与验收） | 10 | 已完成 |
-| **验收** | 设计文档第 10.2 节全部 8 类验收用例核对 | 8 | 验收中 |
+| **验收** | 设计文档第 10.2 节全部 8 类验收用例核对 | 8 | 已完成 |
 
 ---
 
@@ -212,6 +212,7 @@
 - [x] **配置与安全日志**：验证零配置默认 SQLite 启动、YAML 配置文件加载与环境变量覆盖优先级（含 `database.url` 与 `DATABASE_URL`）、拒绝未知 YAML 字段、非法 CIDR 拒绝启动；访问日志与 GORM 参数化日志不泄露数据库凭证、密文、分享 ID 与访问/撤销凭证。
 - [x] **Goose 与三库兼容**：SQLite / PostgreSQL 17 / MySQL 8 三库均通过空库升级、重复启动幂等、Up/Down 回滚、幂等创建重放与冲突检测、撤销幂等重试、两步分批清理及 `job_leases` 租约互斥。
 - [x] **端到端加密**：`packages/share-crypto` 跨端测试向量通过；数据库内仅存密文与摘要；缺少密码或密码错误时服务端不返回密文与过期时间；HTTP 非安全上下文（局域网自托管）下可正常加解密。
-- [ ] **三端联调**：Web/PWA（`:13300`）、Tauri 桌面版和 uTools 创建分享，独立浏览器打开 `/s/` 查看；验证密码保护、原文后续编辑不影响快照、切换默认站点后撤销旧分享、撤销后不可读及网络超时自动重试不重复创建。
+- [x] **三端联调**：Web/PWA（`:13300`）、Tauri 桌面版和 uTools 创建分享，独立浏览器打开 `/s/` 查看；验证密码保护、原文后续编辑不影响快照、切换默认站点后撤销旧分享、撤销后不可读及网络超时自动重试不重复创建。
+  - Tauri 和 uTools 均已在实际宿主创建分享，由独立 Chromium 验证可读。uTools 密码分享还验证了错密拒绝。站点切换、原站点撤销及撤销后不可读由接入真实 preload 和 Go 单镜像的 Playwright 用例验证。
 - [x] **响应与异常**：验证限流（`RATE_LIMITED` + `retry_after_seconds`）、容量软上限（`SHARE_CAPACITY`）、大小边界、不存在/过期/已撤销统一返回 `SHARE_NOT_FOUND`、`Cache-Control: no-store`，以及 PWA 离线不拦截 `/s/` 与 `/api/`。
 - [x] **部署兼容性**：验证默认 SQLite 挂载卷单容器（`13300:13200`）、Compose 内置 PG（`--profile postgres`）、外部 PG/MySQL 与 `SHARE_ENABLED=false` 纯静态模式四种部署；确认关闭分享时编辑器与 AI 代理（含 SSE）完全正常运行。
