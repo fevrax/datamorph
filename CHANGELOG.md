@@ -1,3 +1,10 @@
+# [2.15.0](https://github.com/fevrax/datamorph/compare/v2.14.0...v2.15.0) (2026-12-10)
+
+
+### Features
+
+* **share:** 支持链接分享功能 ([#54](https://github.com/fevrax/datamorph/issues/54)) ([f0aa753](https://github.com/fevrax/datamorph/commit/f0aa7532a065009b4385800642e19fe7f3d119a2)), closes [#39](https://github.com/fevrax/datamorph/issues/39)
+
 # Unreleased
 
 - Add encrypted document snapshot links for Web, desktop, and uTools, with optional passwords, expiry, and local revocation controls.
