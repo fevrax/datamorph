@@ -81,7 +81,7 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d
 
 ## 本地开发
 
-使用 Node.js 22、项目指定的 pnpm 9 和 Go 1.25。在仓库根目录执行：
+使用 Node.js 22、项目指定的 pnpm 9 和 Go 1.27.5。在仓库根目录执行：
 
 ```bash
 pnpm install --frozen-lockfile

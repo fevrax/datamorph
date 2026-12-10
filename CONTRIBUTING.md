@@ -19,7 +19,7 @@
 
 主前端在 `apps/client`，独立查看页在 `apps/viewer`，Go 服务在 `apps/server`。`packages` 保存共享 TypeScript 代码，`proto` 保存 Connect 契约，`deploy` 保存容器部署文件。
 
-安装 Go 1.25 和 Node.js 22 后，从根目录运行：
+安装 Go 1.27.5 和 Node.js 22 后，从根目录运行：
 
 ```bash
 pnpm gen                              # Buf 生成 Go 与 TypeScript 契约

@@ -95,7 +95,7 @@
   - 在根目录添加 `pnpm gen` 脚本串联 `buf generate`（输出到 `apps/server/internal/gen/` 与 `packages/api/src/gen/`）。
 
 - [x] **P1-3 · 初始化 Go Module、代码生成工具与静态检查**
-  - 创建 `apps/server/go.mod`（`module github.com/fevrax/datamorph/apps/server`，Go 1.25），通过 `tool` 指令锁定 `protoc-gen-go` 与 `protoc-gen-connect-go`。
+  - 创建 `apps/server/go.mod`（`module github.com/fevrax/datamorph/apps/server`，Go 1.27.5），通过 `tool` 指令锁定 `protoc-gen-go` 与 `protoc-gen-connect-go`。
   - 执行 `pnpm gen` 生成首批 Go 与 TS 契约代码并核对编译通过。
   - 新增根目录 `.golangci.yml`，配置 `depguard` 规则强制模块边界（业务模块 `meta`、`share` 仅可依赖 `platform` 与 `gen`，严禁互相 import）。
 
@@ -134,7 +134,7 @@
   - 在根目录 `package.json` 补充 `dev:server`、`db:up` 等本地开发脚本。
 
 - [x] **P1-10 · 构建单镜像与 Compose 部署配置并完成 P1 验证**
-  - 重写 `deploy/Dockerfile`：三阶段构建（`node:22-slim` → `golang:1.25` `CGO_ENABLED=0` 静态编译 + 准备 `65532:65532` 属主 `/data` 目录 → `distroless/static:nonroot`，`EXPOSE 13200`，`ENTRYPOINT ["/datamorph", "serve"]`）。
+  - 重写 `deploy/Dockerfile`：三阶段构建（`node:22-slim` → `golang:1.27.5` `CGO_ENABLED=0` 静态编译 + 准备 `65532:65532` 属主 `/data` 目录 → `distroless/static:nonroot`，`EXPOSE 13200`，`ENTRYPOINT ["/datamorph", "serve"]`）。
   - 重写 `deploy/docker-compose.yml`（`${APP_PORT:-13300}:13200`、默认 `/data` 持久化卷启用 SQLite、可选 `profiles: [postgres]` 启动 `postgres:17-alpine`）、`deploy/docker-compose.dev.yml` 与 `deploy/.env.example`（包含 `APP_PORT=13300`、`DATABASE_URL` 示例与 AI/Share 变量说明）。
   - P1 验证：`buf lint`、`pnpm gen` 零 diff、`go test -race ./...`、`golangci-lint run`；构建并运行单镜像验证 `SHARE_ENABLED=false`（静态资源、缓存头、SPA 回退、AI 代理 SSE 与 503/403/429 规则）及默认 SQLite 启动就绪（`/healthz`、`/readyz`、`GetServerInfo`）。
 

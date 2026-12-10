@@ -10,7 +10,7 @@ ARG APP_COMMIT_SHA
 ARG APP_BUILD_TIME
 RUN APP_VERSION="$APP_VERSION" APP_COMMIT_SHA="$APP_COMMIT_SHA" APP_BUILD_TIME="$APP_BUILD_TIME" pnpm build && pnpm --filter @datamorph/viewer build
 
-FROM --platform=$BUILDPLATFORM golang:1.25 AS server
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS server
 WORKDIR /app
 COPY apps/server/go.mod apps/server/go.sum ./
 RUN go mod download
