@@ -113,7 +113,7 @@
   - 统一配置 GORM：`TranslateError: true`、UTC `NowFunc`、`slog` 日志适配器并开启 `ParameterizedQueries: true`（防密文/哈希入日志）。
   - 编写 SQLite 内存库连接与方言路由单测。
 
-- [ ] **P1-6 · 实现 Goose v3 迁移引擎与跨库任务租约调度器**
+- [x] **P1-6 · 实现 Goose v3 迁移引擎与跨库任务租约调度器**
   - 实现 `internal/platform/migrate/`：基于 `goose.NewProvider` + `goose.WithGoMigrations` 封装 `Migration{Version, Up, Down}`；PG/SQLite 使用 `RunTx` 绑定 `*sql.Tx` 到 `gormTx.ConnPool`，MySQL 使用 `RunNoTx`；实现方言级启动迁移锁（PG `pg_advisory_lock`、MySQL `GET_LOCK`、SQLite 文件锁）；支持 `Up`、`Down`、`Status`。
   - 实现 `internal/platform/jobs/`：定义 `Lease` 模型（`job_leases` 表），实现跨三库租约抢占（`OnConflict{DoNothing: true}` + 条件 `UPDATE` 检查 `leased_until < ? OR owner = ?`）与定时调度器（启动立即执行 + 周期触发 + 优雅退出）。
 
