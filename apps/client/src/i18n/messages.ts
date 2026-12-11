@@ -16,6 +16,7 @@ export const messages = {
   "7 天": "7 days",
   "30 天": "30 days",
   "当前文档无法分享。": "This document cannot be shared.",
+  分享: "Share",
   分享文档: "Share document",
   分享链接: "Share link",
   "到期时间 {0}": "Expires {0}",
