@@ -1,3 +1,10 @@
+# [2.19.0](https://github.com/fevrax/datamorph/compare/v2.18.0...v2.19.0) (2026-12-11)
+
+
+### Features
+
+* **editor:** 将分享按钮改名为分享并移动到下载按钮前面 ([#68](https://github.com/fevrax/datamorph/issues/68)) ([bd7d6d7](https://github.com/fevrax/datamorph/commit/bd7d6d79f327debd6c1fe650cbd2b29393c0ea27))
+
 # [2.18.0](https://github.com/fevrax/datamorph/compare/v2.17.0...v2.18.0) (2026-12-10)
 
 
