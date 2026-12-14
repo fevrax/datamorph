@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { findTaggedDraft, finishDesktopRelease, shouldPublishLatest, sourceMarker, tagMatchesSource } from '../../scripts/desktop/desktopReleaseGitHub.mjs';
+import { findTaggedDraft, finishDesktopRelease, shouldPublishLatest, sourceMarker, sourceTagCommit, verifyRemoteReleaseTag } from '../../scripts/desktop/desktopReleaseGitHub.mjs';
 import test from 'node:test';
 import yaml from 'js-yaml';
 import { assetName, desktopAssetNames, updateTargets, validateDesktopAssets, verifyDesktopRelease, verifyDesktopTarget } from '../../scripts/desktop/desktopArtifacts.mjs';
@@ -177,12 +177,67 @@ test('semantic-release tags the changelog commit and recovery plans from the ori
   assert.equal(git('rev-parse', `${tagged}^`), sha);
   assert.equal(git('diff-tree', '--no-commit-id', '--name-only', '-r', sha, tagged), 'CHANGELOG.md');
   assert.equal(git('ls-remote', 'origin', `refs/tags/${tag}`), `${tagged}\trefs/tags/${tag}`);
-  assert.ok(tagMatchesSource(tag, sha, cwd));
+  const expectedCommit = sourceTagCommit(tag, sha, cwd);
+  assert.equal(expectedCommit, tagged);
 
   const draft = {
     id: 42, tag_name: tag, draft: true, prerelease: false, assets: [],
     body: `${sourceMarker(sha)}\n\nRelease notes`, target_commitish: sha,
   };
+
+  await t.test('release mutations require the same remotely resolved commit', async () => {
+    const asset = join(directory, 'SHA256SUMS');
+    writeFileSync(asset, 'release evidence');
+    const contents = readFileSync(asset);
+    const remoteTag = (revision) => git('push', '--force', 'origin', `${revision}:refs/tags/${tag}`);
+    const release = { ...draft };
+    let assets = [];
+    let uploads = 0;
+    const api = {
+      assets: () => assets,
+      verifyTag: (tag, commit) => {
+        assert.equal(sourceTagCommit(tag, sha, cwd), expectedCommit);
+        verifyRemoteReleaseTag(tag, commit, cwd);
+      },
+      upload: () => {
+        uploads++;
+        assets = [{
+          name: basename(asset), state: 'uploaded', size: contents.length,
+          digest: `sha256:${createHash('sha256').update(contents).digest('hex')}`,
+        }];
+      },
+      publish: () => { release.draft = false; },
+    };
+    const finish = () => finishDesktopRelease(api, release, [asset], expectedCommit);
+    await finish();
+    assert.equal(uploads, 1);
+    assert.equal(release.draft, false);
+
+    release.draft = true;
+    assets = [];
+    remoteTag(sha);
+    await assert.rejects(finish(), /Remote tag v2\.20\.0 resolves to/);
+    assert.equal(uploads, 1);
+    assert.equal(release.draft, true);
+
+    remoteTag(tagged);
+    const upload = api.upload;
+    api.upload = () => {
+      upload();
+      remoteTag(sha);
+    };
+    await assert.rejects(finish(), /Remote tag v2\.20\.0 resolves to/);
+    assert.equal(uploads, 2);
+    assert.equal(assets.length, 1);
+    assert.equal(release.draft, true);
+
+    git('tag', '-a', 'annotated-release', tagged, '-m', 'Annotated release');
+    remoteTag('refs/tags/annotated-release');
+    await finish();
+    assert.equal(uploads, 2);
+    assert.equal(release.draft, false);
+  });
+
   git('commit', '--allow-empty', '-m', 'ci(release): fix desktop publication');
   assert.notEqual(git('rev-parse', 'HEAD'), tagged);
   writeFileSync(join(bin, 'gh'), '#!/usr/bin/env node\nprocess.stdout.write(process.env.TEST_RELEASES);\n', { mode: 0o755 });
@@ -216,21 +271,21 @@ test('semantic-release tags the changelog commit and recovery plans from the ori
   }
 
   git('tag', 'v2.20.1', sha);
-  assert.ok(tagMatchesSource('v2.20.1', sha, cwd));
+  assert.equal(sourceTagCommit('v2.20.1', sha, cwd), sha);
   git('checkout', '--detach', sha);
   writeFileSync(join(cwd, 'app.js'), 'Unrelated source change');
   git('add', 'app.js');
   git('commit', '-m', 'chore(release): 2.20.0 [skip ci]');
   git('tag', '--force', tag);
-  assert.equal(tagMatchesSource(tag, sha, cwd), false);
+  assert.equal(sourceTagCommit(tag, sha, cwd), undefined);
   assert.match(plan(draft).stderr, /No tagged draft/);
   git('checkout', '--detach', sha);
   git('cherry-pick', '--no-commit', tagged);
   git('commit', '-m', 'docs: update the changelog');
   git('tag', '--force', tag);
-  assert.equal(tagMatchesSource(tag, sha, cwd), false);
+  assert.equal(sourceTagCommit(tag, sha, cwd), undefined);
   git('tag', '--force', tag, tagged);
-  assert.equal(tagMatchesSource(tag, git('rev-parse', 'HEAD'), cwd), false);
+  assert.equal(sourceTagCommit(tag, git('rev-parse', 'HEAD'), cwd), undefined);
   const offMain = plan(draft);
   assert.equal(offMain.status, 1, offMain.stderr);
   assert.equal(readFileSync(outputFile, 'utf8'), '');
@@ -239,7 +294,9 @@ test('semantic-release tags the changelog commit and recovery plans from the ori
 test('workflow wiring requires a successful release and checks out its SHA', () => {
   assert.deepEqual(Object.keys(docker.on), ['workflow_call']);
   assert.deepEqual(release.on.push.branches, ['main']);
+  assert.equal(release.concurrency.group, "${{ github.ref == 'refs/heads/main' && 'release-main' || github.run_id }}");
   assert.equal(release.concurrency['cancel-in-progress'], false);
+  assert.equal(docker.concurrency, undefined);
   const call = release.jobs.docker;
   assert.equal(call.needs, 'release');
   assert.equal(call.if, "needs.release.outputs.published == 'true'");
@@ -249,16 +306,23 @@ test('workflow wiring requires a successful release and checks out its SHA', () 
     assert.equal(release.jobs.release.outputs[field], `\${{ steps.release.outputs.${field} }}`);
     assert.equal(docker.on.workflow_call.inputs[field].required, true);
   }
-  assert.equal(call.with.latest, "${{ needs.release.outputs.latest == 'true' }}");
-  assert.equal(release.jobs.release.outputs.latest, '${{ steps.release.outputs.latest }}');
-  assert.deepEqual(docker.on.workflow_call.inputs.latest, { required: true, type: 'boolean' });
+  assert.equal(call.with.latest, undefined);
+  assert.equal(release.jobs.release.outputs.latest, undefined);
+  assert.equal(docker.on.workflow_call.inputs.latest, undefined);
   const steps = docker.jobs.push_to_registry.steps;
-  assert.equal(steps.find((s) => s.uses?.startsWith('actions/checkout@')).with.ref, '${{ inputs.sha }}');
+  const [source, tooling] = steps.filter((s) => s.uses?.startsWith('actions/checkout@'));
+  assert.equal(source.with.ref, '${{ inputs.sha }}');
+  assert.equal(tooling.with.ref, '${{ github.sha }}');
   const meta = steps.find((s) => s.id === 'meta');
-  assert.match(meta.with.tags, /type=raw,value=\$\{\{ inputs.version \}\}/);
-  assert.match(meta.with.tags, /type=raw,value=latest,enable=\$\{\{ inputs.latest \}\}/);
-  assert.equal(steps.find((s) => s.uses?.startsWith('docker/build-push-action@')).with.tags,
-    '${{ steps.meta.outputs.tags }}');
+  assert.equal(meta.with.tags, 'type=raw,value=${{ inputs.version }}');
+  assert.equal(meta.with.flavor, 'latest=false');
+  const push = steps.find((s) => s.uses?.startsWith('docker/build-push-action@'));
+  assert.equal(push.with.tags, '${{ steps.meta.outputs.tags }}');
+  assert.equal(push.with.context, source.with.path);
+  const promote = steps.find((s) => s.run === 'node scripts/desktop/publishDockerLatest.mjs');
+  assert.ok(steps.indexOf(push) < steps.indexOf(promote));
+  assert.equal(promote['working-directory'], tooling.with.path);
+  assert.equal(promote.env.IMAGE_DIGEST, '${{ steps.push.outputs.digest }}');
   assert.doesNotMatch(read('.github/workflows/docker.yaml') + read('.github/workflows/release.yaml'),
     /head_commit|git log|npx semantic-release/);
   assert.ok(release.jobs.release.steps.some((s) => s.run === 'pnpm install --frozen-lockfile'));
@@ -283,7 +347,7 @@ test('manual recovery runs on main and keeps the workflow and build revisions di
     "${{ github.event_name == 'workflow_dispatch' && github.sha || needs.plan.outputs.sha }}");
 });
 
-test('publishing a tagged draft after a newer release preserves both latest channels', async () => {
+test('publishing a tagged draft after a newer release preserves GitHub latest', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'datamorph-late-release-'));
   const asset = join(directory, 'SHA256SUMS');
   writeFileSync(asset, 'release evidence');
@@ -293,13 +357,12 @@ test('publishing a tagged draft after a newer release preserves both latest chan
     { id: 20, tag_name: 'v3.0.0-rc.1', draft: false, prerelease: true },
   ];
   let githubLatest;
-  let dockerLatest;
-  const dockerVersions = [];
   const api = {
     assets: async () => [{
       name: 'SHA256SUMS', state: 'uploaded', size: readFileSync(asset).length,
       digest: `sha256:${createHash('sha256').update(readFileSync(asset)).digest('hex')}`,
     }],
+    verifyTag: () => {},
     upload: () => assert.fail('The valid uploaded asset should be reused'),
     publish: (id, latest) => {
       const release = releases.find((entry) => entry.id === id);
@@ -311,16 +374,59 @@ test('publishing a tagged draft after a newer release preserves both latest chan
     for (const release of [releases[1], releases[0], releases[0]]) {
       const version = release.tag_name.slice(1);
       const latest = shouldPublishLatest(releases, version);
-      await finishDesktopRelease(api, release, [asset], latest);
-      dockerVersions.push(version);
-      if (latest) dockerLatest = version;
+      await finishDesktopRelease(api, release, [asset], 'a'.repeat(40), latest);
     }
     assert.equal(githubLatest, 'v2.10.0');
-    assert.equal(dockerLatest, '2.10.0');
-    assert.deepEqual(dockerVersions, ['2.10.0', '2.9.0', '2.9.0']);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('a Docker-only rerun ignores its stale latest output after a newer stable release', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'datamorph-docker-latest-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const pushes = join(directory, 'pushes');
+  writeFileSync(pushes, '');
+  writeFileSync(join(directory, 'gh'), '#!/usr/bin/env node\nprocess.stdout.write(process.env.TEST_RELEASES);\n', { mode: 0o755 });
+  writeFileSync(join(directory, 'docker'), `#!/usr/bin/env node
+if (process.env.TEST_DOCKER_FAIL === 'true') process.exit(1);
+require('node:fs').appendFileSync(process.env.TEST_PUSHES, JSON.stringify(process.argv.slice(2)) + '\\n');
+`, { mode: 0o755 });
+  const script = fileURLToPath(new URL('../../scripts/desktop/publishDockerLatest.mjs', import.meta.url));
+  const oldJob = { version: '2.20.0', latest: 'true', digest: `sha256:${'a'.repeat(64)}` };
+  const newJob = { version: '2.21.0', latest: 'true', digest: `sha256:${'b'.repeat(64)}` };
+  const releases = [{ tag_name: 'v2.20.0', draft: false, prerelease: false }];
+  const promote = (job, fail = false) => spawnSync(process.execPath, [script], {
+    env: {
+      ...process.env,
+      PATH: `${directory}:${process.env.PATH}`,
+      RELEASE_VERSION: job.version,
+      RELEASE_LATEST: job.latest,
+      IMAGE_DIGEST: job.digest,
+      TEST_RELEASES: JSON.stringify([releases]),
+      TEST_DOCKER_FAIL: String(fail),
+      TEST_PUSHES: pushes,
+    },
+    encoding: 'utf8',
+  });
+
+  const failed = promote(oldJob, true);
+  assert.equal(failed.status, 1, failed.stderr);
+  assert.match(failed.stderr, /docker buildx imagetools create/);
+  assert.equal(readFileSync(pushes, 'utf8'), '');
+  releases.push(
+    { tag_name: 'v2.21.0', draft: false, prerelease: false },
+    { tag_name: 'v2.22.0', draft: true, prerelease: false },
+    { tag_name: 'v2.23.0', draft: false, prerelease: true },
+  );
+  const newer = promote(newJob);
+  assert.equal(newer.status, 0, newer.stderr);
+  const retry = promote(oldJob);
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.match(retry.stdout, /Skipping Docker latest for v2\.20\.0/);
+  assert.deepEqual(JSON.parse(readFileSync(pushes, 'utf8')), [
+    'buildx', 'imagetools', 'create', '--tag', 'fevrax/datamorph:latest', `fevrax/datamorph@${newJob.digest}`,
+  ]);
 });
 
 test('lockfile dependency specifiers match package.json', () => {
@@ -380,6 +486,10 @@ test('a failed asset upload resumes the same draft and only publishes a complete
     const attempts = [];
     let fail = true;
     const api = {
+      verifyTag: (tag, commit) => {
+        assert.equal(tag, draft.tag_name);
+        assert.equal(commit, sha);
+      },
       assets: async (id) => {
         assert.equal(id, draft.id);
         return [...uploaded.values()];
@@ -400,19 +510,19 @@ test('a failed asset upload resumes the same draft and only publishes a complete
         draft.draft = false;
       },
     };
-    await assert.rejects(finishDesktopRelease(api, draft, paths), /upload interrupted/);
+    await assert.rejects(finishDesktopRelease(api, draft, paths, sha), /upload interrupted/);
     assert.equal(draft.draft, true);
     fail = false;
     const resumed = findTaggedDraft([draft], sha, (tag) => tag === draft.tag_name);
     assert.equal(resumed, draft);
-    await finishDesktopRelease(api, resumed, paths);
+    await finishDesktopRelease(api, resumed, paths, sha);
     assert.equal(draft.draft, false);
     assert.equal(findTaggedDraft([draft], sha, () => true), undefined);
     assert.deepEqual(attempts, ['arm.dmg', 'intel.dmg', 'intel.dmg', 'SHA256SUMS']);
-    await finishDesktopRelease(api, draft, paths);
+    await finishDesktopRelease(api, draft, paths, sha);
     assert.equal(attempts.length, 4);
     uploaded.get('SHA256SUMS').digest = 'sha256:corrupted';
-    await assert.rejects(finishDesktopRelease(api, draft, paths), /Incomplete release: SHA256SUMS/);
+    await assert.rejects(finishDesktopRelease(api, draft, paths, sha), /Incomplete release: SHA256SUMS/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

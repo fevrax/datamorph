@@ -15,12 +15,12 @@ export function hasReleaseSource(release, sha) {
   );
 }
 
-export function tagMatchesSource(tag, sha, cwd) {
+export function sourceTagCommit(tag, sha, cwd) {
   const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-  if (git("tag", "--list", tag) !== tag) return false;
+  if (git("tag", "--list", tag) !== tag) return;
   const [commit, ...parents] = git("rev-list", "--parents", "-n", "1", `refs/tags/${tag}`).split(" ");
-  if (commit === sha) return true;
-  return (
+  if (commit === sha) return commit;
+  if (
     parents.length === 1 &&
     parents[0] === sha &&
     git("show", "-s", "--format=%s", commit) === `chore(release): ${tag.slice(1)} [skip ci]` &&
@@ -28,7 +28,7 @@ export function tagMatchesSource(tag, sha, cwd) {
     /^[AM]\tCHANGELOG\.md$/.test(
       git("diff-tree", "--no-commit-id", "--name-status", "--no-renames", "-r", sha, commit),
     )
-  );
+  ) return commit;
 }
 
 export function shouldPublishLatest(releases, version) {
@@ -40,7 +40,7 @@ export function shouldPublishLatest(releases, version) {
   );
 }
 
-export function findTaggedDraft(releases, sha, matchesTag = tagMatchesSource) {
+export function findTaggedDraft(releases, sha, matchesTag = sourceTagCommit) {
   return releases.find(
     (release) =>
       release.draft &&
@@ -106,7 +106,26 @@ export function remoteTagExists(tag) {
   );
 }
 
+export function verifyRemoteReleaseTag(tag, expectedCommit, cwd) {
+  const ref = `refs/tags/${tag}`;
+  const peeledRef = `${ref}^{}`;
+  const rows = execFileSync(
+    "git",
+    ["ls-remote", "--tags", "origin", ref, peeledRef],
+    { cwd, encoding: "utf8" },
+  ).trimEnd().split("\n");
+  const refs = new Map(rows.map((row) => {
+    const [object, name] = row.split("\t");
+    return [name, object];
+  }));
+  const remoteCommit = refs.get(peeledRef) ?? refs.get(ref);
+  if (!expectedCommit || remoteCommit !== expectedCommit) {
+    throw new Error(`Remote tag ${tag} resolves to ${remoteCommit ?? "no commit"}. Expected ${expectedCommit}`);
+  }
+}
+
 export const githubRelease = {
+  verifyTag: verifyRemoteReleaseTag,
   assets: (id) =>
     JSON.parse(
       gh([
@@ -130,7 +149,7 @@ export const githubRelease = {
     ]),
 };
 
-export async function finishDesktopRelease(api, release, paths, makeLatest = true) {
+export async function finishDesktopRelease(api, release, paths, tagCommit, makeLatest = true) {
   const expected = paths.map((path) => ({
     path,
     name: basename(path),
@@ -147,8 +166,10 @@ export async function finishDesktopRelease(api, release, paths, makeLatest = tru
   let assets = await api.assets(release.id);
   if (release.draft) {
     for (const file of expected) {
-      if (!complete(assets, file))
+      if (!complete(assets, file)) {
+        await api.verifyTag(release.tag_name, tagCommit);
         await api.upload(release.tag_name, file.path);
+      }
     }
     assets = await api.assets(release.id);
   }
@@ -157,5 +178,6 @@ export async function finishDesktopRelease(api, release, paths, makeLatest = tru
     throw new Error(
       `Incomplete release: ${missing.map(({ name }) => name).join(", ")}`,
     );
+  await api.verifyTag(release.tag_name, tagCommit);
   if (release.draft) await api.publish(release.id, makeLatest);
 }

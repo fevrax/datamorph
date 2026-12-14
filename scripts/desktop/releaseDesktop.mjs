@@ -11,7 +11,7 @@ import {
   listReleases,
   shouldPublishLatest,
   sourceMarker,
-  tagMatchesSource,
+  sourceTagCommit,
 } from "./desktopReleaseGitHub.mjs";
 
 const { GITHUB_OUTPUT, RELEASE_VERSION, RELEASE_SHA, RELEASE_RESUME } = process.env;
@@ -77,10 +77,8 @@ if (process.argv[2] === "plan") {
   }
   const release = listReleases().find((release) => release.tag_name === tag);
   const marker = sourceMarker(RELEASE_SHA);
-  if (
-    !hasReleaseSource(release, RELEASE_SHA) ||
-    !tagMatchesSource(tag, RELEASE_SHA)
-  ) {
+  const tagCommit = sourceTagCommit(tag, RELEASE_SHA);
+  if (!hasReleaseSource(release, RELEASE_SHA) || !tagCommit) {
     throw new Error(`Release ${tag} does not match the planned source`);
   }
   const manifest = {
@@ -94,14 +92,14 @@ if (process.argv[2] === "plan") {
   const assets = [...names, "latest.json"].sort();
   const sums = assets.map((name) => `${sha256(resolve(directory, name))}  ${name}\n`).join("");
   writeFileSync(resolve(directory, "SHA256SUMS"), sums);
-  const latest = shouldPublishLatest(listReleases(), RELEASE_VERSION);
   await finishDesktopRelease(
     githubRelease,
     release,
     [...assets, "SHA256SUMS"].map((name) => resolve(directory, name)),
-    latest,
+    tagCommit,
+    shouldPublishLatest(listReleases(), RELEASE_VERSION),
   );
-  output(`published=true\nversion=${RELEASE_VERSION}\nsha=${RELEASE_SHA}\nlatest=${latest}\n`);
+  output(`published=true\nversion=${RELEASE_VERSION}\nsha=${RELEASE_SHA}\n`);
 } else {
   throw new Error("Expected plan or publish");
 }
