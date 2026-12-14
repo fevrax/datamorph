@@ -11,6 +11,11 @@ export const DesktopUpdateAbout = lazy(() =>
     ({ DesktopUpdateAbout }) => ({ default: DesktopUpdateAbout }),
   ),
 );
+export const DesktopRuntimeVersion = lazy(() =>
+  import("@/components/desktop/DesktopUpdates").then(
+    ({ DesktopRuntimeVersion }) => ({ default: DesktopRuntimeVersion }),
+  ),
+);
 
 export function openExternal(url: string): void {
   void import("@tauri-apps/plugin-opener")

@@ -102,6 +102,19 @@ export async function checkDesktopUpdate(manual = true): Promise<void> {
   manualRequested = manual;
   update({ stage: "checking", error: undefined });
   try {
+    const settingsReady = await settings()
+      .syncSettingsStore()
+      .then(
+        () => true,
+        () => false,
+      );
+    if (
+      !manualRequested &&
+      (!settingsReady || !settings().autoCheckDesktopUpdates)
+    ) {
+      update({ stage: previous.stage, error: previous.error });
+      return;
+    }
     const info = await environment();
     if (info.mode === "development") {
       update({ stage: "idle" });
@@ -127,17 +140,18 @@ export async function checkDesktopUpdate(manual = true): Promise<void> {
     }
     const checkedAt = Date.now();
     const { ignoredDesktopUpdate, desktopUpdateReminder } = settings();
-    useSettingsStore.setState({
-      desktopUpdateCheckedAt: checkedAt,
-      ignoredDesktopUpdate:
-        manualRequested || ignoredDesktopUpdate !== release.version
-          ? undefined
-          : ignoredDesktopUpdate,
-      desktopUpdateReminder:
-        manualRequested || desktopUpdateReminder?.version !== release.version
-          ? undefined
-          : desktopUpdateReminder,
-    });
+    if (settingsReady)
+      useSettingsStore.setState({
+        desktopUpdateCheckedAt: checkedAt,
+        ignoredDesktopUpdate:
+          manualRequested || ignoredDesktopUpdate !== release.version
+            ? undefined
+            : ignoredDesktopUpdate,
+        desktopUpdateReminder:
+          manualRequested || desktopUpdateReminder?.version !== release.version
+            ? undefined
+            : desktopUpdateReminder,
+      });
     update({
       stage: release.status,
       release,
@@ -147,7 +161,7 @@ export async function checkDesktopUpdate(manual = true): Promise<void> {
           : previous.dismissed,
       remindAt: checkedAt,
     });
-    autoDownload();
+    if (settingsReady) autoDownload();
   } catch (error) {
     if (manualRequested) {
       update({ stage: "error", release: undefined, error: updateError(error) });
@@ -276,7 +290,10 @@ export function startDesktopUpdateSchedule() {
   }, 5000);
   const unsubscribeCheck = useSettingsStore.subscribe(
     (s) => s.autoCheckDesktopUpdates,
-    checkIfDue,
+    () => {
+      checkIfDue();
+      autoDownload();
+    },
   );
   const unsubscribeDownload = useSettingsStore.subscribe(
     (s) => s.autoDownloadDesktopUpdates,

@@ -35,7 +35,7 @@ test('desktop pull requests use isolated keys and run packaged upgrade checks', 
   assert.ok(desktop.on.workflow_call);
   assert.ok('workflow_dispatch' in desktop.on);
   assert.equal(desktop.permissions.contents, 'read');
-  assert.equal(desktop.concurrency['cancel-in-progress'], false);
+  assert.equal(desktop.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
   assert.equal(desktop.jobs['upgrade-smoke'].strategy.matrix.include.length, 3);
   const steps = desktop.jobs.package.steps;
   const test = steps.find((step) => step.name === 'Sign and verify isolated update');

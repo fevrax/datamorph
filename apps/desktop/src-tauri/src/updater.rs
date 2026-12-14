@@ -273,10 +273,18 @@ pub async fn desktop_update_install(
     let task = state.task.try_lock().map_err(|_| "busy")?;
     let update = task.update.as_ref().ok_or("unavailable")?;
     let bytes = task.downloaded.as_ref().ok_or("unavailable")?;
-    if cfg!(target_os = "macos") && !app.config().identifier.ends_with(".updatertest") {
+    #[cfg(target_os = "macos")]
+    {
         let executable = std::env::current_exe().map_err(|_| "permission")?;
         if executable.starts_with("/Volumes") {
-            return Err("dmg");
+            let directory = executable.ancestors().nth(4).ok_or("permission")?;
+            tempfile::tempfile_in(directory).map_err(|error| {
+                if error.kind() == std::io::ErrorKind::ReadOnlyFilesystem {
+                    "dmg"
+                } else {
+                    update_error(Error::Io(error))
+                }
+            })?;
         }
     }
     if matches!(

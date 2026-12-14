@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { findTaggedDraft, finishDesktopRelease, sourceMarker } from '../../scripts/desktop/desktopReleaseGitHub.mjs';
+import { findTaggedDraft, finishDesktopRelease, shouldPublishLatest, sourceMarker } from '../../scripts/desktop/desktopReleaseGitHub.mjs';
 import test from 'node:test';
 import yaml from 'js-yaml';
 import { assetName, desktopAssetNames, updateTargets, validateDesktopAssets, verifyDesktopRelease, verifyDesktopTarget } from '../../scripts/desktop/desktopArtifacts.mjs';
@@ -80,7 +80,7 @@ test('desktop matrix stages all seven installers, both macOS archives and five u
   assert.deepEqual(desktop.on.pull_request.branches, ['main']);
   assert.ok(desktop.on.workflow_call);
   assert.ok('workflow_dispatch' in desktop.on);
-  assert.equal(desktop.concurrency['cancel-in-progress'], false);
+  assert.equal(desktop.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
 });
 
 test('signed assets bind the exact version, target, digest and source before publication', () => {
@@ -145,16 +145,59 @@ test('workflow wiring requires a successful release and checks out its SHA', () 
     assert.equal(release.jobs.release.outputs[field], `\${{ steps.release.outputs.${field} }}`);
     assert.equal(docker.on.workflow_call.inputs[field].required, true);
   }
+  assert.equal(call.with.latest, "${{ needs.release.outputs.latest == 'true' }}");
+  assert.equal(release.jobs.release.outputs.latest, '${{ steps.release.outputs.latest }}');
+  assert.deepEqual(docker.on.workflow_call.inputs.latest, { required: true, type: 'boolean' });
   const steps = docker.jobs.push_to_registry.steps;
   assert.equal(steps.find((s) => s.uses?.startsWith('actions/checkout@')).with.ref, '${{ inputs.sha }}');
   const meta = steps.find((s) => s.id === 'meta');
   assert.match(meta.with.tags, /type=raw,value=\$\{\{ inputs.version \}\}/);
-  assert.match(meta.with.tags, /type=raw,value=latest/);
+  assert.match(meta.with.tags, /type=raw,value=latest,enable=\$\{\{ inputs.latest \}\}/);
   assert.equal(steps.find((s) => s.uses?.startsWith('docker/build-push-action@')).with.tags,
     '${{ steps.meta.outputs.tags }}');
   assert.doesNotMatch(read('.github/workflows/docker.yaml') + read('.github/workflows/release.yaml'),
     /head_commit|git log|npx semantic-release/);
   assert.ok(release.jobs.release.steps.some((s) => s.run === 'pnpm install --frozen-lockfile'));
+});
+
+test('publishing a tagged draft after a newer release preserves both latest channels', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'datamorph-late-release-'));
+  const asset = join(directory, 'SHA256SUMS');
+  writeFileSync(asset, 'release evidence');
+  const releases = [
+    { id: 9, tag_name: 'v2.9.0', draft: true, prerelease: false },
+    { id: 10, tag_name: 'v2.10.0', draft: true, prerelease: false },
+    { id: 20, tag_name: 'v3.0.0-rc.1', draft: false, prerelease: true },
+  ];
+  let githubLatest;
+  let dockerLatest;
+  const dockerVersions = [];
+  const api = {
+    assets: async () => [{
+      name: 'SHA256SUMS', state: 'uploaded', size: readFileSync(asset).length,
+      digest: `sha256:${createHash('sha256').update(readFileSync(asset)).digest('hex')}`,
+    }],
+    upload: () => assert.fail('The valid uploaded asset should be reused'),
+    publish: (id, latest) => {
+      const release = releases.find((entry) => entry.id === id);
+      release.draft = false;
+      if (latest) githubLatest = release.tag_name;
+    },
+  };
+  try {
+    for (const release of [releases[1], releases[0], releases[0]]) {
+      const version = release.tag_name.slice(1);
+      const latest = shouldPublishLatest(releases, version);
+      await finishDesktopRelease(api, release, [asset], latest);
+      dockerVersions.push(version);
+      if (latest) dockerLatest = version;
+    }
+    assert.equal(githubLatest, 'v2.10.0');
+    assert.equal(dockerLatest, '2.10.0');
+    assert.deepEqual(dockerVersions, ['2.10.0', '2.9.0', '2.9.0']);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('lockfile dependency specifiers match package.json', () => {

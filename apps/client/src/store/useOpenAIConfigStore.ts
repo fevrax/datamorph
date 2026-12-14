@@ -111,7 +111,7 @@ interface OpenAIConfigStore extends OpenAIConfig {
   updateCustomRouteConfig: (config: Partial<CustomRouteConfig>) => void;
   updateRouteEnabled: (routeType: AIRouteType, enabled: boolean) => void;
   resetConfig: () => void;
-  syncConfig: () => Promise<void>;
+  syncConfig: (options?: { throwOnError?: boolean }) => Promise<void>;
   flushConfig: () => Promise<void>;
   fetchDefaultModels: () => Promise<void>;
   fetchUtoolsModels: () => Promise<void>;
@@ -155,7 +155,13 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
           };
         };
         let pendingWrite = Promise.resolve();
+        let configLoaded = false;
+        let configHydration: Promise<void> | undefined;
         const persistConfig = () => {
+          // Model discovery can still update the UI during a read failure.
+          // The explicit flush hydrates first, and background writes wait for
+          // a successful read before touching existing credentials.
+          if (!configLoaded) return Promise.resolve();
           const snapshot = getSerializableState();
           const write = pendingWrite.then(async () => {
             await storage.setItem(BD_OPENAI_CONFIG_KEY, snapshot);
@@ -167,6 +173,7 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
         return {
           ...defaultOpenAIConfig,
           flushConfig: async () => {
+            await get().syncConfig({ throwOnError: true });
             const before = JSON.stringify(getSerializableState());
             await persistConfig();
             if (JSON.stringify(getSerializableState()) !== before) {
@@ -264,8 +271,9 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
             set(defaultOpenAIConfig);
           },
 
-          syncConfig: async () => {
-            try {
+          syncConfig: ({ throwOnError = false } = {}) => {
+            if (configLoaded) return Promise.resolve();
+            const read = (configHydration ??= (async () => {
               const savedConfig = await storage.getItem(BD_OPENAI_CONFIG_KEY);
 
               if (savedConfig) {
@@ -294,9 +302,15 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
                   },
                 }));
               }
-            } catch (error) {
-              console.error("Failed to sync OpenAI config:", error);
-            }
+              configLoaded = true;
+            })().finally(() => {
+              configHydration = undefined;
+            }));
+            return throwOnError
+              ? read
+              : read.catch((error) =>
+                  console.error("Failed to sync OpenAI config:", error),
+                );
           },
 
           fetchDefaultModels: () => get().fetchModels("default"),

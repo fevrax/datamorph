@@ -5,13 +5,17 @@ import { readTextFile } from "@tauri-apps/plugin-fs";
 import { editor } from "monaco-editor";
 import { t, type StaticMessage } from "@/i18n";
 import { subscribeLocale } from "@/i18n/locale";
+import { desktopUpdateMenuPresentation } from "./desktopUpdateMenuLabel";
 import {
   openExternal,
   readClipboardText,
   saveFile,
   writeClipboardText,
 } from "@/platform";
-import { isWorkspaceLocked } from "@/platform/installDesktopUpdate";
+import {
+  isWorkspaceLocked,
+  subscribeWorkspaceLock,
+} from "@/platform/workspaceEditLock";
 import { flushAllStores } from "@/store/flushAllStores";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTabStore } from "@/store/useTabStore";
@@ -19,7 +23,6 @@ import {
   checkDesktopUpdate,
   confirmDesktopInstallation,
   downloadDesktopUpdate,
-  isUpdateBusy,
   useUpdateStore,
 } from "@/store/useUpdateStore";
 import { documentDownloadName } from "@/utils/dataFormats";
@@ -62,43 +65,6 @@ const menuLabels = {
   "data-directory": "打开数据目录",
 } satisfies Record<string, StaticMessage>;
 
-export function downloadPercent(downloaded: number, total?: number) {
-  return total && total > 0
-    ? Math.min(100, Math.floor((downloaded * 100) / total))
-    : undefined;
-}
-
-function updateMenuLabel() {
-  const { stage, progress, release, environment } = useUpdateStore.getState();
-  switch (stage) {
-    case "checking":
-      return t("正在检查更新…");
-    case "available":
-      if (release?.version === useSettingsStore.getState().ignoredDesktopUpdate)
-        break;
-      return environment?.mode === "native"
-        ? t("下载更新…")
-        : t("手动下载安装包");
-    case "downloading": {
-      const percent = downloadPercent(
-        progress?.downloaded ?? 0,
-        progress?.total,
-      );
-      return percent === undefined
-        ? t("正在下载更新…")
-        : t("正在下载更新（{0}%）", { 0: percent });
-    }
-    case "ready":
-    case "confirming":
-      return t("安装更新并重启…");
-    case "saving":
-      return t("正在保存工作区和设置…");
-    case "installing":
-      return t("正在安装更新…");
-  }
-  return t("检查更新…");
-}
-
 export async function openDesktopDocuments() {
   const paths = await open({ multiple: true });
   if (!paths?.length) return false;
@@ -131,7 +97,11 @@ async function edit(action: string) {
     );
   if (current) {
     if (action === "undo" || action === "redo" || action === "selectAll") {
-      current.trigger("menu", action, null);
+      current.trigger(
+        "menu",
+        action === "selectAll" ? "editor.action.selectAll" : action,
+        null,
+      );
     } else if (action === "paste") {
       const text = await readClipboardText();
       if (!isWorkspaceLocked()) current.trigger("menu", "paste", { text });
@@ -169,13 +139,26 @@ async function edit(action: string) {
 
 export function startDesktopMenu(navigate: (path: string) => void) {
   let active = true;
+  let editable: editor.ICodeEditor[] = [];
+  const unsubscribeLock = subscribeWorkspaceLock((locked) => {
+    if (locked) {
+      editable = editor
+        .getEditors()
+        .filter(
+          (instance) => !instance.getOption(editor.EditorOption.readOnly),
+        );
+    }
+    editable.forEach((instance) =>
+      instance.updateOptions({ readOnly: locked }),
+    );
+    if (!locked) editable = [];
+  });
   let queue = Promise.resolve();
   const syncMenu = (rebuild: boolean) => {
     queue = queue
       .then(async () => {
         if (!active) return;
-        const label = updateMenuLabel();
-        const enabled = !isUpdateBusy(useUpdateStore.getState().stage);
+        const { label, enabled } = desktopUpdateMenuPresentation();
         if (rebuild) {
           const labels = Object.fromEntries(
             Object.entries(menuLabels).map(([id, key]) => [id, t(key)]),
@@ -278,8 +261,7 @@ export function startDesktopMenu(navigate: (path: string) => void) {
   });
   void listener.then(() => syncMenu(true)).catch(console.error);
   const unsubscribeLocale = subscribeLocale(() => syncMenu(true));
-  const menuState = () =>
-    `${updateMenuLabel()}/${isUpdateBusy(useUpdateStore.getState().stage)}`;
+  const menuState = () => JSON.stringify(desktopUpdateMenuPresentation());
   let previousMenu = menuState();
   const syncIfChanged = () => {
     const next = menuState();
@@ -294,6 +276,7 @@ export function startDesktopMenu(navigate: (path: string) => void) {
   );
   return () => {
     active = false;
+    unsubscribeLock();
     unsubscribeLocale();
     unsubscribeUpdate();
     unsubscribeIgnore();

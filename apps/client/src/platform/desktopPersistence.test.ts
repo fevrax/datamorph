@@ -5,6 +5,7 @@ import { StorageManager } from "../lib/storage/StorageManager";
 
 test("desktop close saves current settings and queued tab writes respect the persistence switch", async (t) => {
   const settingsWrites: unknown[] = [];
+  t.mock.method(StorageManager.prototype, "get", async () => null);
   t.mock.method(
     StorageManager.prototype,
     "set",

@@ -13,6 +13,7 @@ export {
   registerDesktopLifecycle,
   DesktopIntegration,
   DesktopUpdateAbout,
+  DesktopRuntimeVersion,
 } from "@platform-target";
 
 export const isDesktopApp = buildTarget === "desktop";

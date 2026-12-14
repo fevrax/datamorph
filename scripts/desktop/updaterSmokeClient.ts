@@ -1,7 +1,8 @@
 // Copied into the client only when building the isolated smoke-test application.
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { desktopUpdater } from "@/platform/desktopUpdater";
-import { installDesktopUpdate, isWorkspaceLocked, saveBeforeUpdate } from "@/platform/installDesktopUpdate";
+import { installDesktopUpdate, saveBeforeUpdate } from "@/platform/installDesktopUpdate";
+import { isWorkspaceLocked } from "@/platform/workspaceEditLock";
 import { useOpenAIConfigStore } from "@/store/useOpenAIConfigStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTabStore } from "@/store/useTabStore";
@@ -40,11 +41,14 @@ export async function runUpdaterSmoke() {
   const runtime = await desktopUpdater.environment();
   try {
     expect(runtime.mode === "native", `Expected native updater, got ${runtime.mode}`);
+    expect(runtime.arch === "__TEST_ARCH__", `Unexpected runtime architecture ${runtime.arch}`);
     if (runtime.version === "92.0.1") {
       expect(useTabStore.getState().tabs.some((tab) => tab.title === tabName && tab.content === documentContent), "Missing latest tab after restarting");
       expect(useSettingsStore.getState().locale === "zh-CN", "Language setting was not restored");
       expect(!useSettingsStore.getState().autoCheckDesktopUpdates, "Update preference was not restored");
-      await report("result", "PASS: installed 92.0.1, restarted and restored latest tab, language and update preferences");
+      expect(useOpenAIConfigStore.getState().customRoute.apiKey === "isolated-smoke-fixture", "Test AI configuration was not restored");
+      expect(useOpenAIConfigStore.getState().routeEnabled.custom, "The last AI route toggle was not restored");
+      await report("result", `PASS: installed 92.0.1 (${runtime.os}/${runtime.arch}), restarted and restored latest tab, language, update preferences and test AI configuration`);
       await getCurrentWindow().destroy();
       return;
     }
@@ -95,6 +99,9 @@ export async function runUpdaterSmoke() {
       (error) => expect(error === "save" && !isWorkspaceLocked(), "Installation did not return to an editable state"),
     );
     useOpenAIConfigStore.setState({ flushConfig });
+    useOpenAIConfigStore.getState().updateCustomRouteConfig({ apiKey: "isolated-smoke-fixture" });
+    useOpenAIConfigStore.getState().updateRouteEnabled("custom", false);
+    useOpenAIConfigStore.getState().updateRouteEnabled("custom", true);
     await report("phase", "Passed native check, platform/version rejection, progress, cancel, signature rejection and retry. Installing now.");
     workspace.updateTabContent(key, documentContent);
     await installDesktopUpdate(() => {}, async () => true);

@@ -10,6 +10,9 @@ on:
       sha:
         required: true
         type: string
+      latest:
+        required: true
+        type: boolean
     secrets:
       DOCKER_USERNAME:
         required: true
@@ -46,7 +49,7 @@ jobs:
         with:
           images: fevrax/datamorph
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ inputs.latest }}
             type=raw,value=${{ inputs.version }}
 
       - name: Set up QEMU

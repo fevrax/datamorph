@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { createReadStream, mkdtempSync, readFileSync, writeFileSync, rmSync, chmodSync, statSync } from "node:fs";
+import { createReadStream, mkdtempSync, readFileSync, writeFileSync, rmSync, chmodSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ const mac = process.platform === "darwin";
 const [platform, extension] = updateTargets[target];
 const from = "92.0.0";
 const to = "92.0.1";
-const scratch = mkdtempSync(join(tmpdir(), "datamorph-updater-smoke-"));
+const scratch = mkdtempSync(join(realpathSync(tmpdir()), "datamorph-updater-smoke-"));
 const privateKey = join(scratch, "smoke.key");
 const configPath = "apps/desktop/src-tauri/tauri.conf.json";
 const mainPath = "apps/client/src/main.tsx";
@@ -102,7 +102,8 @@ try {
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
   const { port } = server.address();
   const fixture = readFileSync("scripts/desktop/updaterSmokeClient.ts", "utf8")
-    .replace("__TEST_PORT__", port).replace("__TEST_TAB__", `updater-smoke-${port}.json`);
+    .replace("__TEST_PORT__", port).replace("__TEST_TAB__", `updater-smoke-${port}.json`)
+    .replace("__TEST_ARCH__", target.split("-")[0]);
   writeFileSync(clientPath, fixture, { flag: "wx" });
   fixtureCreated = true;
   writeFileSync(mainPath, `import { runUpdaterSmoke } from "@/platform/updaterSmokeClient";\n${oldMain.replace("void startApp().catch(", "void startApp().then(runUpdaterSmoke).catch(")}`);
@@ -114,7 +115,13 @@ try {
   const initial = join(scratch, assetName(from, target, extension));
   let executable = initial;
   if (mac) {
-    execFileSync("tar", ["-xzf", initial, "-C", scratch]);
+    const mount = mkdtempSync(join(scratch, "dmg-"));
+    execFileSync("hdiutil", ["attach", join(scratch, assetName(from, target, "dmg")), "-readonly", "-nobrowse", "-mountpoint", mount]);
+    try {
+      execFileSync("ditto", [join(mount, "Datamorph Updater Test.app"), join(scratch, "Datamorph Updater Test.app")]);
+    } finally {
+      execFileSync("hdiutil", ["detach", mount]);
+    }
     executable = join(scratch, "Datamorph Updater Test.app", "Contents", "MacOS", "datamorph");
   } else if (windows) {
     const installation = join(scratch, "installed");

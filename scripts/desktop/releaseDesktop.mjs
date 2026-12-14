@@ -8,6 +8,7 @@ import {
   finishDesktopRelease,
   githubRelease,
   listReleases,
+  shouldPublishLatest,
   sourceMarker,
 } from "./desktopReleaseGitHub.mjs";
 
@@ -82,16 +83,14 @@ if (process.argv[2] === "plan") {
   const assets = [...names, "latest.json"].sort();
   const sums = assets.map((name) => `${sha256(resolve(directory, name))}  ${name}\n`).join("");
   writeFileSync(resolve(directory, "SHA256SUMS"), sums);
+  const latest = shouldPublishLatest(listReleases(), RELEASE_VERSION);
   await finishDesktopRelease(
     githubRelease,
     release,
     [...assets, "SHA256SUMS"].map((name) => resolve(directory, name)),
-    !listReleases().some((entry) =>
-      !entry.draft && !entry.prerelease && /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(entry.tag_name) &&
-      entry.tag_name.slice(1).localeCompare(RELEASE_VERSION, "en", { numeric: true }) > 0,
-    ),
+    latest,
   );
-  output(`published=true\nversion=${RELEASE_VERSION}\nsha=${RELEASE_SHA}\n`);
+  output(`published=true\nversion=${RELEASE_VERSION}\nsha=${RELEASE_SHA}\nlatest=${latest}\n`);
 } else {
   throw new Error("Expected plan or publish");
 }

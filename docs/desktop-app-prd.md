@@ -216,15 +216,15 @@ macOS 复用 `pnpm package:mac` 生成 DMG，并挂载检查应用。Windows 通
 ### 5.3 版本、触发与校验
 
 - [Desktop packages](../.github/workflows/desktop.yaml) 供 PR、手动运行和正式发布共用。PR 每次相关提交触发构建，同一 PR 的新运行取消旧运行。PR 与手动运行产物从 Actions 下载。
-- 正式发布把选定的 `APP_VERSION` 和 `APP_COMMIT_SHA` 传给前端，并在 runner 工作区注入 Tauri 安装包版本。[Release 工作流](../.github/workflows/release.yaml) 汇集七个安装文件并生成 `SHA256SUMS`，在打 tag 前记录草稿与源码 SHA。同版本重试时，远端尚无 tag 的自动化草稿可更新为新提交及其发布说明。上传中断后重跑会按 tag 恢复草稿，只补传缺失或校验和不匹配的文件，校验完整后公开。构建使用的源码 SHA 也传给 Docker。
-- [工作流回归测试](../.github/tests/release-workflows.test.mjs) 校验五目标接线、安装文件完整性和版本或提交发生变化时的发布保护。
-- 以下自动更新相关的签名、更新载荷和 `latest.json` 属于后续交付。更新任务汇集所有目标的签名后，再上传单一 `latest.json`。
+- 正式发布把选定的 `APP_VERSION` 和 `APP_COMMIT_SHA` 传给前端，并在 runner 工作区注入 Tauri 安装包版本。[Release 工作流](../.github/workflows/release.yaml) 汇集七个安装文件、两份 macOS 更新归档和五份更新签名。发布任务核对源码、版本、产物摘要和签名，生成一份 `latest.json`，并将它和全部发布文件列入 `SHA256SUMS`。
+- 工作流在打 tag 前记录草稿与源码 SHA。远端尚无 tag 的自动化草稿可更新为新提交及其发布说明。上传中断后重跑会按 tag 恢复草稿，只补传缺失或摘要不匹配的文件。GitHub 返回的资产摘要全部匹配后才公开发行版。构建使用的源码 SHA 也传给 Docker。
+- [工作流回归测试](../.github/tests/release-workflows.test.mjs) 校验五目标接线、产物完整性和版本或提交发生变化时的发布保护。PR 使用独立的临时密钥和应用标识，另行构建两版测试应用，验证安装重启与工作区恢复。
 
 ### 5.4 无代码签名账号下的完整策略与自动更新闭环
 
 | 机制 | 策略说明 | 用户体验与注意事项 |
 |---|---|---|
-| **Ed25519 自动更新签名（强制）** | 本地 `pnpm tauri signer generate` 生成免费密钥对；私钥写入 GitHub Secret `TAURI_SIGNING_PRIVATE_KEY`（及密码），公钥写死在 `tauri.conf.json` | 零费用保障所有更新包防篡改；任何未经私钥签名的更新载荷都会被客户端直接拒绝 |
+| **Ed25519 自动更新签名（强制）** | 本地 `pnpm tauri signer generate` 生成密钥对，私钥和密码放入 Actions Secrets；正式工作流从仓库变量读取公钥并嵌入客户端 | 客户端验证更新包和签名绑定的版本、目标文件名；上线前需要配置并保留同一发布密钥 |
 | **macOS（无 Developer ID）** | 保持默认 **ad-hoc 签名**（Apple Silicon 必须有 ad-hoc 签名才能运行）；CI 预留 `APPLE_CERTIFICATE` / `APPLE_ID` 可选条件分支，未来有账号即插即用 | 首次下载 `.dmg` 安装后，Gatekeeper 会提示未验证开发者。在 Release Notes 与 README 显著位置提供标准解锁方式：`xattr -cr /Applications/Datamorph.app`（或在系统设置→隐私与安全性点击“仍要打开”）。**一旦完成首次解锁，后续应用内 Tauri 自动更新可正常替换 `.app` 并重启**（需在 PoC 实测验证 `/Applications` 覆盖与重启行为） |
 | **Windows（无 Authenticode）** | CI 预留签名钩子；未来可零成本申请 **SignPath.io** 开源免费证书 | 首次运行 NSIS 安装包时 SmartScreen 弹蓝色警告（点“更多信息 → 仍要运行”）。**应用内自动更新完全不受影响**（依赖 Ed25519 校验） |
 | **Linux（无需 OS 签名）** | AppImage 直接支持应用内自动更新；`.deb` / `.rpm` 运行期通过检测 `APPIMAGE` 环境变量自动降级 | AppImage 一键下载安装重启；`.deb`/`.rpm` 检测到新版本时展示新版本号与一键打开 Release 页下载，避免写只读系统目录报错 |
@@ -439,9 +439,9 @@ kubectl get pods -o yaml | datamorph --title "k8s-pods" --lang yaml
 
 ## 8. 实施前前置准备（进入 M3 前完成）
 
-在进入 M3（CI 自动发布）之前，需在本地执行一次免费密钥生成并写入仓库 GitHub Secrets：
+正式发布首个支持更新的版本前，维护者需在本地生成并备份发布密钥：
 1. 生成 Ed25519 更新密钥对：`pnpm tauri signer generate -w ~/.tauri/datamorph.key`
 2. 在 GitHub 仓库 `Settings → Secrets and variables → Actions` 配置：
    - `TAURI_SIGNING_PRIVATE_KEY`（私钥内容）
    - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（密钥密码，若有）
-3. 公钥内容直接提交到 `src-tauri/tauri.conf.json`（公开安全）。
+3. 将公钥文件内容填入 Actions 仓库变量 `DESKTOP_UPDATER_PUBLIC_KEY`。正式工作流会把它嵌入客户端，并在发布前用同一公钥验签。

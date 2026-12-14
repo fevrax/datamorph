@@ -2,6 +2,7 @@ import { getUtoolsHost } from "../utoolsHost";
 
 export const DesktopIntegration = () => null;
 export const DesktopUpdateAbout = () => null;
+export const DesktopRuntimeVersion = () => null;
 
 export function openExternal(url: string): void {
   const host = getUtoolsHost();

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { RefreshCw, X } from "lucide-react";
 import { t, type StaticMessage } from "@/i18n";
@@ -10,7 +10,8 @@ import {
   SectionCard,
 } from "@/components/setting/settingPrimitives";
 import { saveFile } from "@/platform";
-import { downloadPercent, startDesktopMenu } from "@/platform/desktopMenu";
+import { startDesktopMenu } from "@/platform/desktopMenu";
+import { downloadPercent } from "@/platform/desktopUpdateMenuLabel";
 import {
   cancelDesktopDownload,
   checkDesktopUpdate,
@@ -51,6 +52,22 @@ function exportWorkspace() {
     new Blob([JSON.stringify({ activeTabKey, tabs }, null, 2)], {
       type: "application/json;charset=utf-8",
     }),
+  );
+}
+
+export function DesktopRuntimeVersion() {
+  useLocale();
+  const environment = useUpdateStore((s) => s.environment);
+  if (!environment) return t("未知");
+  if (environment.mode === "development") return t("开发构建");
+  return (
+    <ExternalLink
+      showUrl
+      className="text-primary hover:underline"
+      href={releaseUrl(environment.version)}
+    >
+      v{environment.version}
+    </ExternalLink>
   );
 }
 
@@ -252,8 +269,6 @@ export function DesktopUpdateAbout() {
                 : environment.arch === "aarch64"
                   ? "ARM64"
                   : "x64"}
-              {environment.mode !== "development" &&
-                ` · v${environment.version}`}
             </p>
           )}
           <UpdateControls />
@@ -299,8 +314,10 @@ export function DesktopUpdateAbout() {
 export function DesktopIntegration() {
   useLocale();
   const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   useEffect(() => startDesktopUpdateSchedule(), []);
-  useEffect(() => startDesktopMenu(navigate), [navigate]);
+  useEffect(() => startDesktopMenu((path) => navigateRef.current(path)), []);
   const { stage, release, dismissed, remindAt } = useUpdateStore();
   const ignored = useSettingsStore((s) => s.ignoredDesktopUpdate);
   const reminder = useSettingsStore((s) => s.desktopUpdateReminder);

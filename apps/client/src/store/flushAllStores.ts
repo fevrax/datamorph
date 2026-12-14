@@ -8,6 +8,7 @@ export async function flushAllStores({
     await Promise.all([flushSettingsStore(), flushTabStore()]);
     return;
   }
+  await useTabStore.getState().syncTabStore();
   await flushTabStore({ throwOnError });
   const workspace = useTabStore.getState();
   await flushSettingsStore({ throwOnError });

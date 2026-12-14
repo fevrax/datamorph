@@ -6,5 +6,6 @@ export {
   registerDesktopLifecycle,
   DesktopIntegration,
   DesktopUpdateAbout,
+  DesktopRuntimeVersion,
 } from "./web";
 export { fetchShare } from "../utoolsHost";

@@ -6,6 +6,15 @@ import { basename } from "node:path";
 const gh = (args) => execFileSync("gh", args, { encoding: "utf8" });
 export const sourceMarker = (sha) => `<!-- datamorph-source: ${sha} -->`;
 
+export function shouldPublishLatest(releases, version) {
+  return !releases.some((entry) =>
+    !entry.draft &&
+    !entry.prerelease &&
+    /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(entry.tag_name) &&
+    entry.tag_name.slice(1).localeCompare(version, "en", { numeric: true }) > 0
+  );
+}
+
 export function findTaggedDraft(releases, sha, tagExists) {
   return releases.find(
     (release) =>

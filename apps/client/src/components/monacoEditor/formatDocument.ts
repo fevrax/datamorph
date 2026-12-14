@@ -1,5 +1,6 @@
 import { errorText } from "@/i18n/diagnostics";
 import { t } from "@/i18n";
+import { isWorkspaceLocked } from "@/platform/workspaceEditLock";
 import * as monaco from "monaco-editor";
 import { EXTRA_FORMAT_LANGUAGES } from "@/utils/dataFormats";
 import { cancelJsonTask, runJsonTask } from "@/workers/client";
@@ -10,7 +11,7 @@ export function registerFormatProviders() {
   for (const language of EXTRA_FORMAT_LANGUAGES) {
     monaco.languages.registerDocumentFormattingEditProvider(language, {
       async provideDocumentFormattingEdits(model, options, token) {
-        if (token.isCancellationRequested) return [];
+        if (token.isCancellationRequested || isWorkspaceLocked()) return [];
         const version = model.getVersionId();
         const scope = "format:" + model.uri.toString();
         const request = runJsonTask(scope, {
@@ -27,6 +28,7 @@ export function registerFormatProviders() {
           const result = await request;
           if (
             token.isCancellationRequested ||
+            isWorkspaceLocked() ||
             model.isDisposed() ||
             model.getVersionId() !== version ||
             model.getLanguageId() !== language ||
@@ -50,7 +52,7 @@ export async function formatEditorDocument(
   editor: monaco.editor.IStandaloneCodeEditor,
 ): Promise<void> {
   const model = editor.getModel();
-  if (!model || !model.getValue().trim()) return;
+  if (isWorkspaceLocked() || !model || !model.getValue().trim()) return;
   const language = model.getLanguageId();
   // Language services load lazily after a model changes language.
   const deadline = Date.now() + 5000;
@@ -66,6 +68,7 @@ export async function formatEditorDocument(
     action = editor.getAction("editor.action.formatDocument");
   }
   if (
+    isWorkspaceLocked() ||
     model.isDisposed() ||
     editor.getModel() !== model ||
     model.getLanguageId() !== language

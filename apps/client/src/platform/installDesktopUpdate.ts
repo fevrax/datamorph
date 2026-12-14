@@ -5,24 +5,7 @@ import { useOpenAIConfigStore } from "@/store/useOpenAIConfigStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTabStore } from "@/store/useTabStore";
 import { desktopUpdater } from "./desktopUpdater";
-
-let workspaceLocked = false;
-export const isWorkspaceLocked = () => workspaceLocked;
-
-export function hasVolatileWorkspace(): boolean {
-  return (
-    !useSettingsStore.getState().persistentDataEnabled &&
-    useTabStore
-      .getState()
-      .tabs.some(
-        (tab) =>
-          tab.content.length ||
-          tab.diffModifiedValue?.length ||
-          tab.history.length ||
-          Object.keys(tab.toolState).length,
-      )
-  );
-}
+import { isWorkspaceLocked, setWorkspaceLocked } from "./workspaceEditLock";
 
 export async function saveBeforeUpdate(
   save: () => Promise<void>,
@@ -44,10 +27,16 @@ export async function saveBeforeUpdate(
 export async function installDesktopUpdate(
   changeStage: (stage: "saving" | "installing") => void,
   confirmInstallation = confirm,
+  saveTimeoutMs?: number,
 ): Promise<boolean> {
-  await saveBeforeUpdate(() => useTabStore.getState().syncTabStore());
+  await saveBeforeUpdate(async () => {
+    await useSettingsStore.getState().syncSettingsStore();
+    await useTabStore.getState().syncTabStore();
+    if (useTabStore.getState().restoreFailed)
+      throw new Error("Workspace restoration failed");
+  }, saveTimeoutMs);
   const initialTabs = useTabStore.getState().tabs;
-  const allowDiscard = hasVolatileWorkspace();
+  const allowDiscard = !useSettingsStore.getState().persistentDataEnabled;
   const accepted = await confirmInstallation(
     allowDiscard
       ? t(
@@ -62,42 +51,42 @@ export async function installDesktopUpdate(
     },
   );
   if (!accepted) return false;
+  if (isWorkspaceLocked()) return false;
   const focused = document.activeElement;
   if (focused instanceof HTMLElement) focused.blur();
   const preventEditing = (event: Event) => {
     event.preventDefault();
     event.stopImmediatePropagation();
   };
-  workspaceLocked = true;
+  setWorkspaceLocked(true);
   document.body.inert = true;
   window.addEventListener("keydown", preventEditing, true);
   window.addEventListener("beforeinput", preventEditing, true);
   try {
     changeStage("saving");
     await saveBeforeUpdate(async () => {
-      await useTabStore.getState().syncTabStore();
       const workspace = useTabStore.getState();
       if (
-        workspace.storageError ||
-        (hasVolatileWorkspace() &&
+        workspace.restoreFailed ||
+        (!useSettingsStore.getState().persistentDataEnabled &&
           (!allowDiscard || workspace.tabs !== initialTabs))
       )
         throw new Error("Workspace needs attention");
       await useOpenAIConfigStore.getState().flushConfig();
       await flushAllStores({ throwOnError: true });
       if (
-        hasVolatileWorkspace() &&
+        !useSettingsStore.getState().persistentDataEnabled &&
         workspace.tabs !== useTabStore.getState().tabs
       ) {
         throw new Error("Workspace changed while saving");
       }
-    });
+    }, saveTimeoutMs);
     changeStage("installing");
     await desktopUpdater.install();
     return true;
   } catch (error) {
     document.body.inert = false;
-    workspaceLocked = false;
+    setWorkspaceLocked(false);
     window.removeEventListener("keydown", preventEditing, true);
     window.removeEventListener("beforeinput", preventEditing, true);
     if (focused instanceof HTMLElement) focused.focus();

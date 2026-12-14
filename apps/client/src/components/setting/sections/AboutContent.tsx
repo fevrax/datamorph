@@ -9,7 +9,11 @@ import { useLocale } from "@/i18n/useLocale";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { Icon } from "@/components/ui/icon";
-import { DesktopUpdateAbout, isDesktopApp } from "@/platform";
+import {
+  DesktopRuntimeVersion,
+  DesktopUpdateAbout,
+  isDesktopApp,
+} from "@/platform";
 
 import { GroupLabel, SectionCard, SectionHeader } from "../settingPrimitives";
 
@@ -168,9 +172,11 @@ export function AboutContent() {
               </p>
             </div>
           </div>
-          <span className="w-fit rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground">
-            {appVersion}
-          </span>
+          {!isDesktopApp && (
+            <span className="w-fit rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground">
+              {appVersion}
+            </span>
+          )}
         </div>
       </SectionCard>
 
@@ -180,7 +186,9 @@ export function AboutContent() {
           <div className="min-w-0">
             <dt className="text-xs text-muted-foreground">{t("当前版本")}</dt>
             <dd className="mt-1 text-[13px] font-medium">
-              {APP_BUILD_INFO.version ? (
+              {isDesktopApp ? (
+                <DesktopRuntimeVersion />
+              ) : APP_BUILD_INFO.version ? (
                 <ExternalLink
                   showUrl
                   className="text-primary hover:underline"
