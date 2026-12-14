@@ -278,11 +278,13 @@ export function startDesktopMenu(navigate: (path: string) => void) {
   });
   void listener.then(() => syncMenu(true)).catch(console.error);
   const unsubscribeLocale = subscribeLocale(() => syncMenu(true));
-  let previousLabel = updateMenuLabel();
+  const menuState = () =>
+    `${updateMenuLabel()}/${isUpdateBusy(useUpdateStore.getState().stage)}`;
+  let previousMenu = menuState();
   const syncIfChanged = () => {
-    const label = updateMenuLabel();
-    if (label === previousLabel) return;
-    previousLabel = label;
+    const next = menuState();
+    if (next === previousMenu) return;
+    previousMenu = next;
     syncMenu(false);
   };
   const unsubscribeUpdate = useUpdateStore.subscribe(syncIfChanged);

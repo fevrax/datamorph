@@ -83,7 +83,7 @@ export const githubRelease = {
       ]),
     ).flat(),
   upload: (tag, path) => gh(["release", "upload", tag, path, "--clobber"]),
-  publish: (id) =>
+  publish: (id, makeLatest) =>
     gh([
       "api",
       "--method",
@@ -92,11 +92,11 @@ export const githubRelease = {
       "-F",
       "draft=false",
       "-f",
-      "make_latest=true",
+      `make_latest=${makeLatest}`,
     ]),
 };
 
-export async function finishDesktopRelease(api, release, paths) {
+export async function finishDesktopRelease(api, release, paths, makeLatest = true) {
   const expected = paths.map((path) => ({
     path,
     name: basename(path),
@@ -123,5 +123,5 @@ export async function finishDesktopRelease(api, release, paths) {
     throw new Error(
       `Incomplete release: ${missing.map(({ name }) => name).join(", ")}`,
     );
-  if (release.draft) await api.publish(release.id);
+  if (release.draft) await api.publish(release.id, makeLatest);
 }

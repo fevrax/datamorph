@@ -54,7 +54,8 @@ export async function runUpdaterSmoke() {
     for (const scenario of ["downgrade", "prerelease", "wrong-platform", "missing"]) {
       await report("scenario", scenario);
       await checkDesktopUpdate();
-      expect(useUpdateStore.getState().stage === (scenario === "downgrade" ? "ahead" : "error"), `Unexpected result for ${scenario}`);
+      const result = useUpdateStore.getState();
+      expect(result.stage === (scenario === "downgrade" ? "ahead" : "error"), `Unexpected result for ${scenario}: ${result.stage} (${result.error ?? result.release?.version ?? "no release"})`);
     }
     await report("scenario", "slow");
     await Promise.all([checkDesktopUpdate(), checkDesktopUpdate()]);

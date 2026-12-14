@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { createReadStream, mkdtempSync, readFileSync, writeFileSync, rmSync, chmodSync } from "node:fs";
+import { createReadStream, mkdtempSync, readFileSync, writeFileSync, rmSync, chmodSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -42,6 +42,7 @@ const server = createServer(async (request, response) => {
     return;
   }
   if (request.url === "/latest.json") {
+    console.log(`Checking test scenario: ${scenario}`);
     if (scenario === "missing") { response.writeHead(404).end(); return; }
     if (scenario === "slow") slowChecks++;
     response.setHeader("Content-Type", "application/json");
@@ -56,6 +57,7 @@ const server = createServer(async (request, response) => {
     }));
   } else if (request.url === `/${asset}`) {
     if (scenario === "slow") {
+      response.setHeader("Content-Length", statSync(assetPath).size);
       response.write(Buffer.alloc(64 * 1024, "x"));
       return;
     }
@@ -63,6 +65,7 @@ const server = createServer(async (request, response) => {
       response.end("this is not the signed installer");
       return;
     }
+    response.setHeader("Content-Length", statSync(assetPath).size);
     createReadStream(assetPath).pipe(response);
   } else {
     response.writeHead(404).end();

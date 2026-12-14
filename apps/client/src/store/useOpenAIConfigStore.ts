@@ -166,7 +166,13 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
 
         return {
           ...defaultOpenAIConfig,
-          flushConfig: persistConfig,
+          flushConfig: async () => {
+            const before = JSON.stringify(getSerializableState());
+            await persistConfig();
+            if (JSON.stringify(getSerializableState()) !== before) {
+              throw new Error("AI settings changed while saving");
+            }
+          },
 
           updateConfig: (config) => {
             set((state) => ({ ...state, ...config }));
@@ -247,11 +253,9 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
               },
             }));
             // 保存到存储，只保存可序列化的数据
-            storage
-              .setItem(BD_OPENAI_CONFIG_KEY, getSerializableState())
-              .catch((err) =>
-                console.error("Failed to save route enabled state:", err),
-              );
+            persistConfig().catch((err) =>
+              console.error("Failed to save route enabled state:", err),
+            );
           },
 
           resetConfig: () => {
@@ -386,10 +390,7 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
                     : models[0]?.value || "",
                 },
               }));
-              await storage.setItem(
-                BD_OPENAI_CONFIG_KEY,
-                getSerializableState(),
-              );
+              await persistConfig();
             } catch (error) {
               if (!isCurrent()) return;
               set((state) => ({

@@ -54,11 +54,14 @@ fn update_target(app: &AppHandle) -> Option<(String, String)> {
 
 fn is_appimage(_app: &AppHandle) -> bool {
     #[cfg(target_os = "linux")]
-    return _app.env().appimage.is_some()
-        && !matches!(
-            tauri::utils::platform::bundle_type(),
-            Some(BundleType::Deb | BundleType::Rpm)
-        );
+    {
+        use tauri::Manager;
+        _app.env().appimage.is_some()
+            && !matches!(
+                tauri::utils::platform::bundle_type(),
+                Some(BundleType::Deb | BundleType::Rpm)
+            )
+    }
     #[cfg(not(target_os = "linux"))]
     false
 }
@@ -124,6 +127,7 @@ fn signature_binds_filename(encoded: &str, filename: &str) -> bool {
 }
 
 fn update_error(error: Error) -> &'static str {
+    eprintln!("Desktop updater: {error}");
     match error {
         Error::Reqwest(error) if error.is_timeout() => "timeout",
         Error::Reqwest(_) | Error::Network(_) => "network",

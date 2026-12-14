@@ -59,6 +59,7 @@ jobs:
       DESKTOP_UPDATER_PUBLIC_KEY: ${{ inputs.version != '' && vars.DESKTOP_UPDATER_PUBLIC_KEY || '' }}
       DESKTOP_TARGET: ${{ matrix.target }}
       CARGO_TARGET_DIR: ${{ github.workspace }}/apps/desktop/src-tauri/target
+      NODE_OPTIONS: --max-old-space-size=4096
     defaults:
       run:
         shell: bash
@@ -147,6 +148,8 @@ jobs:
     if: inputs.version == ''
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
     strategy:
       fail-fast: false
       matrix:

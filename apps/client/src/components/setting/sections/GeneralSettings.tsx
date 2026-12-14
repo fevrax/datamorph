@@ -94,6 +94,9 @@ export function GeneralSettings() {
 
   const removeStore = async () => {
     await useTabStore.getState().clearUserData();
+    const aiConfig = useOpenAIConfigStore.getState();
+    aiConfig.resetConfig();
+    await aiConfig.flushConfig().catch(console.error);
     await storage.clear();
     await clearShares();
     useSettingsStore.setState({
@@ -117,8 +120,12 @@ export function GeneralSettings() {
       newTabShortcut: "Ctrl+Shift+T",
       closeTabShortcut: "Ctrl+Shift+W",
       aiAutoTabNamingEnabled: false,
+      autoCheckDesktopUpdates: true,
+      autoDownloadDesktopUpdates: false,
+      ignoredDesktopUpdate: undefined,
+      desktopUpdateReminder: undefined,
+      desktopUpdateCheckedAt: undefined,
     });
-    useOpenAIConfigStore.getState().resetConfig();
     setTheme("system");
     setResetOpen(false);
     toast.success(t("所有设置已重置，请重新加载或刷新页面"));

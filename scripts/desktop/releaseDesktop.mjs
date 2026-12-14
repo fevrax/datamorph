@@ -86,6 +86,10 @@ if (process.argv[2] === "plan") {
     githubRelease,
     release,
     [...assets, "SHA256SUMS"].map((name) => resolve(directory, name)),
+    !listReleases().some((entry) =>
+      !entry.draft && !entry.prerelease && /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(entry.tag_name) &&
+      entry.tag_name.slice(1).localeCompare(RELEASE_VERSION, "en", { numeric: true }) > 0,
+    ),
   );
   output(`published=true\nversion=${RELEASE_VERSION}\nsha=${RELEASE_SHA}\n`);
 } else {

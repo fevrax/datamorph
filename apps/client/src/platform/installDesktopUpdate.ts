@@ -64,8 +64,14 @@ export async function installDesktopUpdate(
   if (!accepted) return false;
   const focused = document.activeElement;
   if (focused instanceof HTMLElement) focused.blur();
+  const preventEditing = (event: Event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
   workspaceLocked = true;
   document.body.inert = true;
+  window.addEventListener("keydown", preventEditing, true);
+  window.addEventListener("beforeinput", preventEditing, true);
   try {
     changeStage("saving");
     await saveBeforeUpdate(async () => {
@@ -92,6 +98,8 @@ export async function installDesktopUpdate(
   } catch (error) {
     document.body.inert = false;
     workspaceLocked = false;
+    window.removeEventListener("keydown", preventEditing, true);
+    window.removeEventListener("beforeinput", preventEditing, true);
     if (focused instanceof HTMLElement) focused.focus();
     throw error;
   }

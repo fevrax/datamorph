@@ -5,7 +5,7 @@ import {
   RELEASES_URL,
   REPOSITORY_URL,
   releaseUrl,
-} from "../../src/utils/appVersion";
+} from "../../apps/client/src/utils/appVersion";
 
 test.use({
   channel: process.env.PLAYWRIGHT_BROWSER_CHANNEL,
