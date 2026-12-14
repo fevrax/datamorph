@@ -6,7 +6,7 @@ export function createCloseHandler(
 ) {
   let closing = false;
   return async () => {
-    if (closing) return;
+    if (closing) return false;
     closing = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -16,13 +16,17 @@ export function createCloseHandler(
           timer = setTimeout(() => resolve(false), timeoutMs);
         }),
       ]);
-      if (saved) await close();
-      else report("timeout");
+      if (saved) {
+        await close();
+        return true;
+      }
+      report("timeout");
     } catch (error) {
       report("error", error);
     } finally {
       clearTimeout(timer);
       closing = false;
     }
+    return false;
   };
 }

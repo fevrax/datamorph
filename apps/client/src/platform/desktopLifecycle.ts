@@ -3,7 +3,7 @@ import { t } from "@/i18n";
 import { flushAllStores } from "@/store/flushAllStores";
 import toast from "@/utils/toast";
 import { createCloseHandler } from "./closeAfterSaving";
-import { isWorkspaceLocked } from "./workspaceEditLock";
+import { beginDesktopExit } from "./desktopExit";
 
 export async function registerDesktopLifecycle(): Promise<void> {
   const window = getCurrentWindow();
@@ -21,7 +21,13 @@ export async function registerDesktopLifecycle(): Promise<void> {
   );
   await window.onCloseRequested(async (event) => {
     event.preventDefault();
-    if (isWorkspaceLocked()) return;
-    await close();
+    const release = beginDesktopExit();
+    if (!release) return;
+    let destroyed = false;
+    try {
+      destroyed = await close();
+    } finally {
+      if (!destroyed) release();
+    }
   });
 }

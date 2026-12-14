@@ -3,6 +3,7 @@ import test from "node:test";
 import localforage from "localforage";
 import { StorageManager } from "../lib/storage/StorageManager";
 import { storage } from "../lib/indexedDBStore";
+import { mockDesktopWindow } from "./desktopLifecycleTestUtils";
 
 test("closing after cancelling an update saves AI edits and keeps a private draft in memory", async (t) => {
   let readable = false;
@@ -120,46 +121,15 @@ test("closing after cancelling an update saves AI edits and keeps a private draf
   );
   let destroys = 0;
   let errors = 0;
-  const callbacks: Array<
-    (event: { event: string; id: number }) => Promise<void>
-  > = [];
-  let closeListener: number | undefined;
   t.mock.method(toast, "error", () => {
     errors++;
   });
-  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-  Object.defineProperty(globalThis, "window", {
-    configurable: true,
-    value: {
-      __TAURI_INTERNALS__: {
-        metadata: { currentWindow: { label: "main" } },
-        transformCallback: (callback: (typeof callbacks)[number]) =>
-          callbacks.push(callback) - 1,
-        invoke: async (
-          command: string,
-          options: { event?: string; handler?: number; label?: string },
-        ) => {
-          if (command === "plugin:event|listen") {
-            assert.equal(options.event, "tauri://close-requested");
-            closeListener = options.handler;
-            return 1;
-          }
-          assert.equal(command, "plugin:window|destroy");
-          assert.equal(options.label, "main");
-          destroys++;
-        },
-      },
-    },
-  });
-  t.after(() => {
-    if (originalWindow)
-      Object.defineProperty(globalThis, "window", originalWindow);
-    else Reflect.deleteProperty(globalThis, "window");
+  const close = mockDesktopWindow(t, async (command, options) => {
+    assert.equal(command, "plugin:window|destroy");
+    assert.equal(options.label, "main");
+    destroys++;
   });
   await registerDesktopLifecycle();
-  assert.notEqual(closeListener, undefined);
-  const close = () =>
-    callbacks[closeListener!]({ event: "tauri://close-requested", id: 1 });
 
   readable = false;
   await close();
