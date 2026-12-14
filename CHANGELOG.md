@@ -1,3 +1,10 @@
+# [2.20.0](https://github.com/fevrax/datamorph/compare/v2.19.0...v2.20.0) (2026-12-14)
+
+
+### Features
+
+* **desktop:** 桌面自动更新与中英文原生菜单 ([#70](https://github.com/fevrax/datamorph/issues/70)) ([db57849](https://github.com/fevrax/datamorph/commit/db57849f2bbd34ce81bf0d7e15220fe951fce74c))
+
 # [2.19.0](https://github.com/fevrax/datamorph/compare/v2.18.0...v2.19.0) (2026-12-11)
 
 
