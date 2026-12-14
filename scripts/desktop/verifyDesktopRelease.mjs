@@ -1,8 +1,8 @@
 import {
   createDraft,
+  hasReleaseSource,
   listReleases,
   remoteTagExists,
-  sourceMarker,
   updateDraft,
 } from "./desktopReleaseGitHub.mjs";
 
@@ -29,12 +29,13 @@ export function prepare(
     api.createDraft(gitTag, sha, notes);
     return;
   }
-  if (existing.draft && existing.body?.startsWith(sourceMarker(sha))) return;
+  if (existing.draft && hasReleaseSource(existing, sha)) return;
 
   // A draft left before the tag was pushed can be reused for a newer source.
   // Check the remote in case a tag was created after checkout.
   const managedDraft =
     existing.draft &&
+    !existing.prerelease &&
     /^<!-- datamorph-source: [a-f0-9]{40} -->(?:\r?\n|$)/.test(
       existing.body ?? "",
     );

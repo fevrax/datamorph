@@ -4,18 +4,29 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing draft version (for example 2.20.0)
+        type: string
+        required: true
+      source_sha:
+        description: Full source SHA recorded in the draft
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 # Serialize releases and image pushes so an older run cannot overwrite latest.
 concurrency:
-  group: release-main
+  group: ${{ github.ref == 'refs/heads/main' && 'release-main' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   plan:
     name: Test and plan release
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -37,6 +48,9 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          RELEASE_RESUME: ${{ github.event_name == 'workflow_dispatch' }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_SHA: ${{ inputs.source_sha }}
         run: node scripts/desktop/releaseDesktop.mjs plan
       - name: Run regression tests
         if: steps.plan.outputs.version != ''
@@ -68,11 +82,11 @@ jobs:
       published: ${{ steps.release.outputs.published }}
       version: ${{ steps.release.outputs.version }}
       sha: ${{ steps.release.outputs.sha }}
-      latest: ${{ steps.release.outputs.latest }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.plan.outputs.sha }}
+          # Use the fixed release tooling while recovery builds the draft's original source.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || needs.plan.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@v5
@@ -90,6 +104,7 @@ jobs:
         id: release
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          RELEASE_RESUME: ${{ github.event_name == 'workflow_dispatch' }}
           RELEASE_VERSION: ${{ needs.plan.outputs.version }}
           RELEASE_SHA: ${{ needs.plan.outputs.sha }}
           DESKTOP_UPDATER_PUBLIC_KEY: ${{ vars.DESKTOP_UPDATER_PUBLIC_KEY }}
@@ -104,7 +119,6 @@ jobs:
     with:
       version: ${{ needs.release.outputs.version }}
       sha: ${{ needs.release.outputs.sha }}
-      latest: ${{ needs.release.outputs.latest == 'true' }}
     secrets:
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}

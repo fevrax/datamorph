@@ -1,6 +1,6 @@
 name: Docker Image CI
 
-# Called only after semantic-release actually publishes a new version.
+# Called by the serialized Release workflow after publishing the GitHub release.
 on:
   workflow_call:
     inputs:
@@ -10,9 +10,6 @@ on:
       sha:
         required: true
         type: string
-      latest:
-        required: true
-        type: boolean
     secrets:
       DOCKER_USERNAME:
         required: true
@@ -33,9 +30,21 @@ jobs:
       - name: Check out the repo
         uses: actions/checkout@v6
         with:
-          # Includes any release commit created by @semantic-release/git.
+          # Use the same source revision as the signed desktop installers.
           ref: ${{ inputs.sha }}
+          path: source
           persist-credentials: false
+
+      - name: Check out release tooling
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: release-tools
+          sparse-checkout: scripts/desktop
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.14.0'
 
       - name: Log in to Docker Hub
         uses: docker/login-action@v3
@@ -48,9 +57,8 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: fevrax/datamorph
-          tags: |
-            type=raw,value=latest,enable=${{ inputs.latest }}
-            type=raw,value=${{ inputs.version }}
+          flavor: latest=false
+          tags: type=raw,value=${{ inputs.version }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -63,11 +71,12 @@ jobs:
         # Compute once so both image architectures have identical metadata.
         run: echo "built_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
 
-      - name: Build and push Docker image
+      - name: Build and push versioned Docker image
+        id: push
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: deploy/Dockerfile
+          context: source
+          file: source/deploy/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -81,3 +90,11 @@ jobs:
             type=registry,ref=fevrax/datamorph:latest
           cache-to: |
             type=gha,scope=docker-main,mode=max
+
+      - name: Promote the current stable release to latest
+        working-directory: release-tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          IMAGE_DIGEST: ${{ steps.push.outputs.digest }}
+        run: node scripts/desktop/publishDockerLatest.mjs

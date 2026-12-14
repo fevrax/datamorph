@@ -6,6 +6,31 @@ import { basename } from "node:path";
 const gh = (args) => execFileSync("gh", args, { encoding: "utf8" });
 export const sourceMarker = (sha) => `<!-- datamorph-source: ${sha} -->`;
 
+export function hasReleaseSource(release, sha) {
+  return Boolean(
+    release &&
+    !release.prerelease &&
+    release.target_commitish === sha &&
+    release.body?.split(/\r?\n/, 1)[0] === sourceMarker(sha),
+  );
+}
+
+export function sourceTagCommit(tag, sha, cwd) {
+  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  if (git("tag", "--list", tag) !== tag) return;
+  const [commit, ...parents] = git("rev-list", "--parents", "-n", "1", `refs/tags/${tag}`).split(" ");
+  if (commit === sha) return commit;
+  if (
+    parents.length === 1 &&
+    parents[0] === sha &&
+    git("show", "-s", "--format=%s", commit) === `chore(release): ${tag.slice(1)} [skip ci]` &&
+    // The configured changelog plugin is the only preparation step that changes files.
+    /^[AM]\tCHANGELOG\.md$/.test(
+      git("diff-tree", "--no-commit-id", "--name-status", "--no-renames", "-r", sha, commit),
+    )
+  ) return commit;
+}
+
 export function shouldPublishLatest(releases, version) {
   return !releases.some((entry) =>
     !entry.draft &&
@@ -15,13 +40,13 @@ export function shouldPublishLatest(releases, version) {
   );
 }
 
-export function findTaggedDraft(releases, sha, tagExists) {
+export function findTaggedDraft(releases, sha, matchesTag = sourceTagCommit) {
   return releases.find(
     (release) =>
       release.draft &&
       /^v\d+\.\d+\.\d+$/.test(release.tag_name) &&
-      release.body?.startsWith(sourceMarker(sha)) &&
-      tagExists(release.tag_name),
+      hasReleaseSource(release, sha) &&
+      matchesTag(release.tag_name, sha),
   );
 }
 
@@ -81,7 +106,26 @@ export function remoteTagExists(tag) {
   );
 }
 
+export function verifyRemoteReleaseTag(tag, expectedCommit, cwd) {
+  const ref = `refs/tags/${tag}`;
+  const peeledRef = `${ref}^{}`;
+  const rows = execFileSync(
+    "git",
+    ["ls-remote", "--tags", "origin", ref, peeledRef],
+    { cwd, encoding: "utf8" },
+  ).trimEnd().split("\n");
+  const refs = new Map(rows.map((row) => {
+    const [object, name] = row.split("\t");
+    return [name, object];
+  }));
+  const remoteCommit = refs.get(peeledRef) ?? refs.get(ref);
+  if (!expectedCommit || remoteCommit !== expectedCommit) {
+    throw new Error(`Remote tag ${tag} resolves to ${remoteCommit ?? "no commit"}. Expected ${expectedCommit}`);
+  }
+}
+
 export const githubRelease = {
+  verifyTag: verifyRemoteReleaseTag,
   assets: (id) =>
     JSON.parse(
       gh([
@@ -105,7 +149,7 @@ export const githubRelease = {
     ]),
 };
 
-export async function finishDesktopRelease(api, release, paths, makeLatest = true) {
+export async function finishDesktopRelease(api, release, paths, tagCommit, makeLatest = true) {
   const expected = paths.map((path) => ({
     path,
     name: basename(path),
@@ -122,8 +166,10 @@ export async function finishDesktopRelease(api, release, paths, makeLatest = tru
   let assets = await api.assets(release.id);
   if (release.draft) {
     for (const file of expected) {
-      if (!complete(assets, file))
+      if (!complete(assets, file)) {
+        await api.verifyTag(release.tag_name, tagCommit);
         await api.upload(release.tag_name, file.path);
+      }
     }
     assets = await api.assets(release.id);
   }
@@ -132,5 +178,6 @@ export async function finishDesktopRelease(api, release, paths, makeLatest = tru
     throw new Error(
       `Incomplete release: ${missing.map(({ name }) => name).join(", ")}`,
     );
+  await api.verifyTag(release.tag_name, tagCommit);
   if (release.draft) await api.publish(release.id, makeLatest);
 }
