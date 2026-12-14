@@ -44,6 +44,10 @@ pnpm package:mac                # 在 macOS 上生成当前架构的 DMG
 
 `pnpm build` 生成 Web 产物 `apps/client/dist/`（含 PWA）。运行 `pnpm build:utools` 后使用 `apps/client/dist-utools/`。
 
+首次正式发布桌面更新前，维护者需离线生成并备份 Tauri Ed25519 密钥。将 `.pub` 文件内容填入 Actions 仓库变量 `DESKTOP_UPDATER_PUBLIC_KEY`，将私钥文件内容和密码分别写入 Actions Secrets `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。工作流在构建时将公钥嵌入客户端，并在签名后用同一公钥验签。请保留同一发布密钥，以便已安装的版本继续验证后续更新。
+
+PR 的桌面工作流生成独立的临时测试密钥，并在隔离的应用标识下使用两个本地测试版本。正式发布缺少密钥、签名或产物不匹配时会停止。正式发行页包含安装包、自动更新载荷、`latest.json` 和 `SHA256SUMS`。
+
 ## 提交规范
 
 我们使用 [Conventional Commits](https://www.conventionalcommits.org/) 规范进行提交消息格式化，并结合 [semantic-release](https://github.com/semantic-release/semantic-release) 进行自动版本管理和发布。

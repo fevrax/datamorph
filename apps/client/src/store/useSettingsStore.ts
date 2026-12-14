@@ -27,6 +27,11 @@ export type MonacoEditorCDN = "local" | "cdn";
 export interface SettingsState {
   locale?: Locale;
   shareSite?: string;
+  autoCheckDesktopUpdates: boolean;
+  autoDownloadDesktopUpdates: boolean;
+  ignoredDesktopUpdate?: string;
+  desktopUpdateReminder?: { version: string; until: number };
+  desktopUpdateCheckedAt?: number;
   setShareSite: (site: string) => Promise<void>;
   setInterfaceLocale: (locale: Locale) => Promise<void>;
   // 侧边栏展开状态
@@ -86,6 +91,8 @@ export const useSettingsStore = create<SettingsState>()(
       (set) => ({
         locale: undefined,
         shareSite: undefined,
+        autoCheckDesktopUpdates: true,
+        autoDownloadDesktopUpdates: false,
         setShareSite: async (shareSite) => {
           set({ shareSite });
           await flushSettingsStore().catch(reportSettingsSaveError);
@@ -182,6 +189,11 @@ const timeout = 1000;
 const getPersistedSettings = (settings: SettingsState) => ({
   locale: settings.locale,
   shareSite: settings.shareSite,
+  autoCheckDesktopUpdates: settings.autoCheckDesktopUpdates,
+  autoDownloadDesktopUpdates: settings.autoDownloadDesktopUpdates,
+  ignoredDesktopUpdate: settings.ignoredDesktopUpdate,
+  desktopUpdateReminder: settings.desktopUpdateReminder,
+  desktopUpdateCheckedAt: settings.desktopUpdateCheckedAt,
   expandSidebar: settings.expandSidebar,
   monacoEditorCDN: settings.monacoEditorCDN,
   chatStyle: settings.chatStyle,

@@ -17,6 +17,7 @@ import { FontSizeManager } from "@/components/FontSizeManager";
 import UtoolsListener from "@/services/utoolsListener";
 import {
   buildTarget,
+  DesktopIntegration,
   isUtoolsAvailable,
   registerDesktopLifecycle,
 } from "@/platform";
@@ -78,6 +79,11 @@ async function startApp() {
           </DefaultLayout>
           {/* PWA 更新管理组件 */}
           {buildTarget === "web" && !isUtoolsAvailable && <PWAUpdateManager />}
+          {buildTarget === "desktop" && (
+            <React.Suspense>
+              <DesktopIntegration />
+            </React.Suspense>
+          )}
         </Provider>
       </HashRouter>
     </React.StrictMode>,

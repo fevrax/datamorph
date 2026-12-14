@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 if (process.platform !== "darwin")
@@ -19,11 +19,14 @@ try {
   throw new Error("Install the DMG dependencies from scripts/desktop/macos/requirements.txt before packaging", { cause: error });
 }
 const targetDir = resolve("apps/desktop/src-tauri/target");
+const { productName } = JSON.parse(readFileSync("apps/desktop/src-tauri/tauri.conf.json", "utf8"));
+const appName = `${productName}.app`;
 process.env.CARGO_TARGET_DIR = targetDir;
-run("pnpm", ["tauri", "build", "--target", target, "--bundles", "app"]);
-const bundle = join(targetDir, target, "release/bundle");
+const flags = process.env.DESKTOP_UPDATER_TEST_PORT ? ["--debug"] : [];
+run("pnpm", ["tauri", "build", "--target", target, "--bundles", "app", ...flags]);
+const bundle = join(targetDir, target, flags.length ? "debug/bundle" : "release/bundle");
 const output = join(bundle, "dmg");
-const executable = join(bundle, "macos/Datamorph.app/Contents/MacOS/datamorph");
+const executable = join(bundle, "macos", appName, "Contents/MacOS/datamorph");
 const expectedArch = target.startsWith("aarch64") ? "arm64" : "x86_64";
 const actualArch = execFileSync("lipo", ["-archs", executable], {
   encoding: "utf8",
@@ -34,12 +37,20 @@ if (actualArch !== expectedArch) {
 mkdirSync(output, { recursive: true });
 const staging = mkdtempSync(join(output, ".datamorph-dmg-"));
 try {
-  const app = join(staging, "Datamorph.app");
-  run("ditto", [join(bundle, "macos/Datamorph.app"), app]);
+  const app = join(staging, appName);
+  run("ditto", [join(bundle, "macos", appName), app]);
   if (!process.env.APPLE_SIGNING_IDENTITY && !process.env.APPLE_CERTIFICATE) {
     run("codesign", ["--force", "--sign", "-", app]);
   }
   run("codesign", ["--verify", "--strict", app]);
+  const actualVersion = execFileSync("/usr/libexec/PlistBuddy", [
+    "-c", "Print CFBundleShortVersionString", join(app, "Contents/Info.plist"),
+  ], { encoding: "utf8" }).trim();
+  if (process.env.APP_VERSION && actualVersion !== process.env.APP_VERSION) {
+    throw new Error(`Expected app version ${process.env.APP_VERSION}, got ${actualVersion}`);
+  }
+  const archive = join(staging, "Datamorph.app.tar.gz");
+  run("tar", ["-czf", archive, "-C", staging, appName]);
   const image = join(staging, "Datamorph.dmg");
   run(python, [
     "-m", "dmgbuild",
@@ -47,6 +58,7 @@ try {
     "-D", `app=${app}`,
     "Datamorph", image,
   ]);
+  renameSync(archive, join(bundle, "macos/Datamorph.app.tar.gz"));
   renameSync(image, join(output, "Datamorph.dmg"));
 } finally {
   rmSync(staging, { recursive: true, force: true });

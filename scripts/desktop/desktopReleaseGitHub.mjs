@@ -91,6 +91,8 @@ export const githubRelease = {
       `repos/{owner}/{repo}/releases/${id}`,
       "-F",
       "draft=false",
+      "-f",
+      "make_latest=true",
     ]),
 };
 
@@ -106,7 +108,7 @@ export async function finishDesktopRelease(api, release, paths) {
         asset.name === file.name &&
         asset.state === "uploaded" &&
         asset.size > 0 &&
-        (!release.draft || asset.digest === file.digest),
+        asset.digest === file.digest,
     );
   let assets = await api.assets(release.id);
   if (release.draft) {

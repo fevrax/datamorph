@@ -11,6 +11,8 @@
 
 桌面版从 [GitHub Releases](https://github.com/fevrax/datamorph/releases) 下载：macOS 提供 Apple 芯片和 Intel 版 DMG，Windows 提供 ARM64 和 x64 安装程序，Linux 提供 x64 的 AppImage、DEB 和 RPM。可以用同一发行页的 `SHA256SUMS` 校验文件。macOS 用户打开 DMG 后，将 Datamorph 拖到「应用程序」。当前 macOS 安装包未经 Apple 公证，Windows 安装包未经 Authenticode 签名。
 
+从 v2.19.0 或更早版本升级时，请手动安装首个包含桌面更新器的版本。此后的 macOS、Windows NSIS 和 Linux AppImage 可从「设置 → 关于」或原生菜单检查并安装正式更新。应用默认自动检查更新，下载由用户发起，也可在关于页开启自动下载。安装会先请求确认，再保存工作区和设置。Linux DEB 和 RPM 会提示新版本，并提供发行页下载入口。
+
 ## 工作台功能
 
 | 功能 | 用法 |

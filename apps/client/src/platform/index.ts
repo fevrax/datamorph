@@ -11,6 +11,8 @@ export {
   readClipboardText,
   writeClipboardText,
   registerDesktopLifecycle,
+  DesktopIntegration,
+  DesktopUpdateAbout,
 } from "@platform-target";
 
 export const isDesktopApp = buildTarget === "desktop";

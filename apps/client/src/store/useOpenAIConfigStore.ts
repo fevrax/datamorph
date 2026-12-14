@@ -112,6 +112,7 @@ interface OpenAIConfigStore extends OpenAIConfig {
   updateRouteEnabled: (routeType: AIRouteType, enabled: boolean) => void;
   resetConfig: () => void;
   syncConfig: () => Promise<void>;
+  flushConfig: () => Promise<void>;
   fetchDefaultModels: () => Promise<void>;
   fetchUtoolsModels: () => Promise<void>;
   fetchSsooaiModels: () => Promise<void>;
@@ -153,16 +154,26 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
             routeEnabled: state.routeEnabled,
           };
         };
+        let pendingWrite = Promise.resolve();
+        const persistConfig = () => {
+          const snapshot = getSerializableState();
+          const write = pendingWrite.then(async () => {
+            await storage.setItem(BD_OPENAI_CONFIG_KEY, snapshot);
+          });
+          pendingWrite = write.catch(() => {});
+          return write;
+        };
 
         return {
           ...defaultOpenAIConfig,
+          flushConfig: persistConfig,
 
           updateConfig: (config) => {
             set((state) => ({ ...state, ...config }));
             // 保存到存储，只保存可序列化的数据
-            storage
-              .setItem(BD_OPENAI_CONFIG_KEY, getSerializableState())
-              .catch((err) => console.error("Failed to save config:", err));
+            persistConfig().catch((err) =>
+              console.error("Failed to save config:", err),
+            );
           },
 
           updateDefaultRouteConfig: (config) => {
@@ -171,11 +182,9 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
               defaultRoute: { ...state.defaultRoute, ...config },
             }));
             // 保存到存储，只保存可序列化的数据
-            storage
-              .setItem(BD_OPENAI_CONFIG_KEY, getSerializableState())
-              .catch((err) =>
-                console.error("Failed to save default route config:", err),
-              );
+            persistConfig().catch((err) =>
+              console.error("Failed to save default route config:", err),
+            );
           },
 
           updateUtoolsRouteConfig: (config) => {
@@ -184,11 +193,9 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
               utoolsRoute: { ...state.utoolsRoute, ...config },
             }));
             // 保存到存储，只保存可序列化的数据
-            storage
-              .setItem(BD_OPENAI_CONFIG_KEY, getSerializableState())
-              .catch((err) =>
-                console.error("Failed to save utools route config:", err),
-              );
+            persistConfig().catch((err) =>
+              console.error("Failed to save utools route config:", err),
+            );
           },
 
           updateSsooaiRouteConfig: (config) => {
@@ -206,11 +213,9 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
                 : {}),
             }));
             // 保存到存储，只保存可序列化的数据
-            storage
-              .setItem(BD_OPENAI_CONFIG_KEY, getSerializableState())
-              .catch((err) =>
-                console.error("Failed to save SSOOAI route config:", err),
-              );
+            persistConfig().catch((err) =>
+              console.error("Failed to save SSOOAI route config:", err),
+            );
           },
 
           updateCustomRouteConfig: (config) => {
@@ -228,11 +233,9 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
                 : {}),
             }));
             // 保存到存储，只保存可序列化的数据
-            storage
-              .setItem(BD_OPENAI_CONFIG_KEY, getSerializableState())
-              .catch((err) =>
-                console.error("Failed to save custom route config:", err),
-              );
+            persistConfig().catch((err) =>
+              console.error("Failed to save custom route config:", err),
+            );
           },
 
           updateRouteEnabled: (routeType: AIRouteType, enabled: boolean) => {
