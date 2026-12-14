@@ -33,7 +33,7 @@ jobs:
       - name: Check out the repo
         uses: actions/checkout@v6
         with:
-          # Includes any release commit created by @semantic-release/git.
+          # Use the same source revision as the signed desktop installers.
           ref: ${{ inputs.sha }}
           persist-credentials: false
 

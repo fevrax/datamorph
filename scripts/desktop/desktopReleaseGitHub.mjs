@@ -6,6 +6,31 @@ import { basename } from "node:path";
 const gh = (args) => execFileSync("gh", args, { encoding: "utf8" });
 export const sourceMarker = (sha) => `<!-- datamorph-source: ${sha} -->`;
 
+export function hasReleaseSource(release, sha) {
+  return Boolean(
+    release &&
+    !release.prerelease &&
+    release.target_commitish === sha &&
+    release.body?.split(/\r?\n/, 1)[0] === sourceMarker(sha),
+  );
+}
+
+export function tagMatchesSource(tag, sha, cwd) {
+  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  if (git("tag", "--list", tag) !== tag) return false;
+  const [commit, ...parents] = git("rev-list", "--parents", "-n", "1", `refs/tags/${tag}`).split(" ");
+  if (commit === sha) return true;
+  return (
+    parents.length === 1 &&
+    parents[0] === sha &&
+    git("show", "-s", "--format=%s", commit) === `chore(release): ${tag.slice(1)} [skip ci]` &&
+    // The configured changelog plugin is the only preparation step that changes files.
+    /^[AM]\tCHANGELOG\.md$/.test(
+      git("diff-tree", "--no-commit-id", "--name-status", "--no-renames", "-r", sha, commit),
+    )
+  );
+}
+
 export function shouldPublishLatest(releases, version) {
   return !releases.some((entry) =>
     !entry.draft &&
@@ -15,13 +40,13 @@ export function shouldPublishLatest(releases, version) {
   );
 }
 
-export function findTaggedDraft(releases, sha, tagExists) {
+export function findTaggedDraft(releases, sha, matchesTag = tagMatchesSource) {
   return releases.find(
     (release) =>
       release.draft &&
       /^v\d+\.\d+\.\d+$/.test(release.tag_name) &&
-      release.body?.startsWith(sourceMarker(sha)) &&
-      tagExists(release.tag_name),
+      hasReleaseSource(release, sha) &&
+      matchesTag(release.tag_name, sha),
   );
 }
 

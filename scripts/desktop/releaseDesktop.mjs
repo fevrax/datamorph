@@ -7,24 +7,39 @@ import {
   findTaggedDraft,
   finishDesktopRelease,
   githubRelease,
+  hasReleaseSource,
   listReleases,
   shouldPublishLatest,
   sourceMarker,
+  tagMatchesSource,
 } from "./desktopReleaseGitHub.mjs";
 
-const { GITHUB_OUTPUT, RELEASE_VERSION, RELEASE_SHA } = process.env;
+const { GITHUB_OUTPUT, RELEASE_VERSION, RELEASE_SHA, RELEASE_RESUME } = process.env;
 const validVersion = (value) => /^\d+\.\d+\.\d+$/.test(value);
 const validSha = (value) => /^[a-f0-9]{40}$/.test(value);
 const output = (text) => appendFileSync(GITHUB_OUTPUT, text);
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const resuming = RELEASE_RESUME === "true";
+const tag = `v${RELEASE_VERSION}`;
 
 function tagExists(tag) {
   return git("tag", "--list", tag) === tag;
 }
 
 if (process.argv[2] === "plan") {
-  const sha = git("rev-parse", "HEAD");
-  const existing = findTaggedDraft(listReleases(), sha, tagExists);
+  if (resuming && (!validVersion(RELEASE_VERSION) || !validSha(RELEASE_SHA))) {
+    throw new Error("Missing or invalid release recovery inputs");
+  }
+  const sha = resuming ? RELEASE_SHA : git("rev-parse", "HEAD");
+  const releases = listReleases();
+  const existing = findTaggedDraft(
+    resuming ? releases.filter((release) => release.tag_name === tag) : releases,
+    sha,
+  );
+  if (resuming) {
+    if (!existing) throw new Error(`No tagged draft for ${tag} matches ${sha}`);
+    git("merge-base", "--is-ancestor", `refs/tags/${tag}`, "HEAD");
+  }
   if (existing) {
     output(`version=${existing.tag_name.slice(1)}\nsha=${sha}\n`);
   } else {
@@ -40,17 +55,15 @@ if (process.argv[2] === "plan") {
     throw new Error("Missing or invalid release plan");
   }
   const directory = resolve("desktop-assets");
-  if (git("rev-parse", "HEAD") !== RELEASE_SHA) {
+  if (!resuming && git("rev-parse", "HEAD") !== RELEASE_SHA) {
     throw new Error("Release checkout does not match the planned source");
   }
   const { names, platforms } = verifyDesktopRelease(
     directory, RELEASE_VERSION, RELEASE_SHA, process.env.DESKTOP_UPDATER_PUBLIC_KEY,
   );
 
-  const tag = `v${RELEASE_VERSION}`;
-  const findRelease = () =>
-    listReleases().find((release) => release.tag_name === tag);
   if (!tagExists(tag)) {
+    if (resuming) throw new Error(`Recovery tag ${tag} is missing`);
     const release = JSON.parse(readFileSync(".releaserc.json", "utf8"));
     const plugins = release.plugins.filter(
       (plugin) => plugin !== "@semantic-release/github",
@@ -62,13 +75,11 @@ if (process.argv[2] === "plan") {
       throw new Error("The planned release tag was not created");
     }
   }
-  const release = findRelease();
+  const release = listReleases().find((release) => release.tag_name === tag);
   const marker = sourceMarker(RELEASE_SHA);
   if (
-    !release?.body?.startsWith(marker) ||
-    release.target_commitish !== RELEASE_SHA ||
-    release.prerelease ||
-    git("rev-list", "-n", "1", tag) !== RELEASE_SHA
+    !hasReleaseSource(release, RELEASE_SHA) ||
+    !tagMatchesSource(tag, RELEASE_SHA)
   ) {
     throw new Error(`Release ${tag} does not match the planned source`);
   }

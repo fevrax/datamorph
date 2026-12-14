@@ -1,14 +1,14 @@
-// Offline checks: never invoke semantic-release's publishing API or Docker.
+// Offline checks: semantic-release writes only to a temporary local Git remote.
 // Run: node --test .github/tests/release-workflows.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { findTaggedDraft, finishDesktopRelease, shouldPublishLatest, sourceMarker } from '../../scripts/desktop/desktopReleaseGitHub.mjs';
+import { findTaggedDraft, finishDesktopRelease, shouldPublishLatest, sourceMarker, tagMatchesSource } from '../../scripts/desktop/desktopReleaseGitHub.mjs';
 import test from 'node:test';
 import yaml from 'js-yaml';
 import { assetName, desktopAssetNames, updateTargets, validateDesktopAssets, verifyDesktopRelease, verifyDesktopTarget } from '../../scripts/desktop/desktopArtifacts.mjs';
@@ -132,6 +132,110 @@ test('a changed version or source SHA aborts before semantic-release writes a ta
   }
 });
 
+test('semantic-release tags the changelog commit and recovery plans from the original source', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'datamorph-release-source-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const cwd = join(directory, 'checkout');
+  const remote = join(directory, 'origin.git');
+  const bin = join(directory, 'bin');
+  mkdirSync(cwd);
+  mkdirSync(bin);
+  const env = {
+    PATH: `${bin}:${process.env.PATH}`,
+    GIT_CONFIG_GLOBAL: join(directory, 'gitconfig'),
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+  const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: 'pipe' }).trim();
+
+  git('init', '--bare', '--initial-branch=main', remote);
+  git('init', '--initial-branch=main');
+  git('config', 'user.name', 'Release Test');
+  git('config', 'user.email', 'release@example.test');
+  git('remote', 'add', 'origin', remote);
+  git('commit', '--allow-empty', '-m', 'chore: initialize');
+  git('tag', 'v2.19.0');
+  git('commit', '--allow-empty', '-m', 'feat(desktop): update signed installers');
+  git('push', '--tags', 'origin', 'main');
+  const sha = git('rev-parse', 'HEAD');
+  const tag = 'v2.20.0';
+  const plugins = config.config.plugins
+    .filter((plugin) => plugin !== '@semantic-release/github')
+    .map((plugin) => Array.isArray(plugin) ? [require.resolve(plugin[0]), plugin[1]] : require.resolve(plugin));
+  const options = {
+    ...config.config, ci: false, repositoryUrl: pathToFileURL(remote).href, plugins,
+  };
+  const published = spawnSync(process.execPath, [
+    '--input-type=module', '--eval', `
+      import semanticRelease from ${JSON.stringify(import.meta.resolve('semantic-release'))};
+      const release = await semanticRelease(JSON.parse(process.argv[1]));
+      if (release?.nextRelease?.gitTag !== process.argv[2]) process.exitCode = 1;
+    `, JSON.stringify(options), tag,
+  ], { cwd, env, encoding: 'utf8' });
+  assert.equal(published.status, 0, `${published.stdout}\n${published.stderr}`);
+  const tagged = git('rev-parse', `refs/tags/${tag}`);
+  assert.notEqual(tagged, sha);
+  assert.equal(git('rev-parse', `${tagged}^`), sha);
+  assert.equal(git('diff-tree', '--no-commit-id', '--name-only', '-r', sha, tagged), 'CHANGELOG.md');
+  assert.equal(git('ls-remote', 'origin', `refs/tags/${tag}`), `${tagged}\trefs/tags/${tag}`);
+  assert.ok(tagMatchesSource(tag, sha, cwd));
+
+  const draft = {
+    id: 42, tag_name: tag, draft: true, prerelease: false, assets: [],
+    body: `${sourceMarker(sha)}\n\nRelease notes`, target_commitish: sha,
+  };
+  git('commit', '--allow-empty', '-m', 'ci(release): fix desktop publication');
+  assert.notEqual(git('rev-parse', 'HEAD'), tagged);
+  writeFileSync(join(bin, 'gh'), '#!/usr/bin/env node\nprocess.stdout.write(process.env.TEST_RELEASES);\n', { mode: 0o755 });
+  const outputFile = join(directory, 'output');
+  const script = fileURLToPath(new URL('../../scripts/desktop/releaseDesktop.mjs', import.meta.url));
+  const plan = (draft) => {
+    writeFileSync(outputFile, '');
+    return spawnSync(process.execPath, [script, 'plan'], {
+      cwd,
+      env: {
+        ...env,
+        RELEASE_RESUME: 'true',
+        RELEASE_VERSION: '2.20.0',
+        RELEASE_SHA: sha,
+        TEST_RELEASES: JSON.stringify([[draft]]),
+        GITHUB_OUTPUT: outputFile,
+      },
+      encoding: 'utf8',
+    });
+  };
+  const recovered = plan(draft);
+  assert.equal(recovered.status, 0, recovered.stderr);
+  assert.equal(readFileSync(outputFile, 'utf8'), `version=2.20.0\nsha=${sha}\n`);
+  for (const change of [
+    { draft: false }, { prerelease: true }, { target_commitish: tagged }, { body: sourceMarker(tagged) },
+  ]) {
+    const rejected = plan({ ...draft, ...change });
+    assert.equal(rejected.status, 1, rejected.stderr);
+    assert.match(rejected.stderr, /No tagged draft/);
+    assert.equal(readFileSync(outputFile, 'utf8'), '');
+  }
+
+  git('tag', 'v2.20.1', sha);
+  assert.ok(tagMatchesSource('v2.20.1', sha, cwd));
+  git('checkout', '--detach', sha);
+  writeFileSync(join(cwd, 'app.js'), 'Unrelated source change');
+  git('add', 'app.js');
+  git('commit', '-m', 'chore(release): 2.20.0 [skip ci]');
+  git('tag', '--force', tag);
+  assert.equal(tagMatchesSource(tag, sha, cwd), false);
+  assert.match(plan(draft).stderr, /No tagged draft/);
+  git('checkout', '--detach', sha);
+  git('cherry-pick', '--no-commit', tagged);
+  git('commit', '-m', 'docs: update the changelog');
+  git('tag', '--force', tag);
+  assert.equal(tagMatchesSource(tag, sha, cwd), false);
+  git('tag', '--force', tag, tagged);
+  assert.equal(tagMatchesSource(tag, git('rev-parse', 'HEAD'), cwd), false);
+  const offMain = plan(draft);
+  assert.equal(offMain.status, 1, offMain.stderr);
+  assert.equal(readFileSync(outputFile, 'utf8'), '');
+});
+
 test('workflow wiring requires a successful release and checks out its SHA', () => {
   assert.deepEqual(Object.keys(docker.on), ['workflow_call']);
   assert.deepEqual(release.on.push.branches, ['main']);
@@ -158,6 +262,25 @@ test('workflow wiring requires a successful release and checks out its SHA', () 
   assert.doesNotMatch(read('.github/workflows/docker.yaml') + read('.github/workflows/release.yaml'),
     /head_commit|git log|npx semantic-release/);
   assert.ok(release.jobs.release.steps.some((s) => s.run === 'pnpm install --frozen-lockfile'));
+});
+
+test('manual recovery runs on main and keeps the workflow and build revisions distinct', () => {
+  assert.equal(release.jobs.plan.if, "github.ref == 'refs/heads/main'");
+  assert.deepEqual(Object.keys(release.on.workflow_dispatch.inputs), ['version', 'source_sha']);
+  for (const input of Object.values(release.on.workflow_dispatch.inputs)) {
+    assert.equal(input.type, 'string');
+    assert.equal(input.required, true);
+  }
+  const plan = release.jobs.plan.steps.find((step) => step.id === 'plan');
+  const publish = release.jobs.release.steps.find((step) => step.id === 'release');
+  assert.equal(plan.env.RELEASE_VERSION, '${{ inputs.version }}');
+  assert.equal(plan.env.RELEASE_SHA, '${{ inputs.source_sha }}');
+  assert.equal(plan.env.RELEASE_RESUME, "${{ github.event_name == 'workflow_dispatch' }}");
+  assert.equal(publish.env.RELEASE_RESUME, plan.env.RELEASE_RESUME);
+  assert.equal(publish.env.RELEASE_VERSION, '${{ needs.plan.outputs.version }}');
+  assert.equal(publish.env.RELEASE_SHA, '${{ needs.plan.outputs.sha }}');
+  assert.equal(release.jobs.release.steps[0].with.ref,
+    "${{ github.event_name == 'workflow_dispatch' && github.sha || needs.plan.outputs.sha }}");
 });
 
 test('publishing a tagged draft after a newer release preserves both latest channels', async () => {
@@ -251,7 +374,7 @@ test('a failed asset upload resumes the same draft and only publishes a complete
     const paths = ['arm.dmg', 'intel.dmg', 'SHA256SUMS'].map((name) => join(directory, name));
     for (const path of paths) writeFileSync(path, path);
     const sha = 'a'.repeat(40);
-    const draft = { id: 42, tag_name: 'v1.2.3', draft: true, body: sourceMarker(sha) };
+    const draft = { id: 42, tag_name: 'v1.2.3', draft: true, body: sourceMarker(sha), target_commitish: sha };
     assert.equal(findTaggedDraft([draft], sha, () => false), undefined);
     const uploaded = new Map();
     const attempts = [];
