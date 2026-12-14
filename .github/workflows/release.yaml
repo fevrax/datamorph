@@ -52,6 +52,9 @@ jobs:
     with:
       version: ${{ needs.plan.outputs.version }}
       sha: ${{ needs.plan.outputs.sha }}
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   release:
     name: Publish release
@@ -65,6 +68,7 @@ jobs:
       published: ${{ steps.release.outputs.published }}
       version: ${{ steps.release.outputs.version }}
       sha: ${{ steps.release.outputs.sha }}
+      latest: ${{ steps.release.outputs.latest }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -88,6 +92,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           RELEASE_VERSION: ${{ needs.plan.outputs.version }}
           RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+          DESKTOP_UPDATER_PUBLIC_KEY: ${{ vars.DESKTOP_UPDATER_PUBLIC_KEY }}
         run: node scripts/desktop/releaseDesktop.mjs publish
 
   docker:
@@ -99,6 +104,7 @@ jobs:
     with:
       version: ${{ needs.release.outputs.version }}
       sha: ${{ needs.release.outputs.sha }}
+      latest: ${{ needs.release.outputs.latest == 'true' }}
     secrets:
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}

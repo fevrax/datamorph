@@ -17,6 +17,9 @@
       ]
     },
     "dialog:allow-save",
+    "dialog:allow-open",
+    "dialog:allow-message",
+    "fs:allow-read-text-file",
     "fs:allow-write-file",
     {
       "identifier": "opener:allow-open-url",

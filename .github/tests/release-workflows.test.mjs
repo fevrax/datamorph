@@ -8,10 +8,10 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { findTaggedDraft, finishDesktopRelease, sourceMarker } from '../../scripts/desktop/desktopReleaseGitHub.mjs';
+import { findTaggedDraft, finishDesktopRelease, shouldPublishLatest, sourceMarker } from '../../scripts/desktop/desktopReleaseGitHub.mjs';
 import test from 'node:test';
 import yaml from 'js-yaml';
-import { desktopAssetNames, validateDesktopAssets } from '../../scripts/desktop/desktopArtifacts.mjs';
+import { assetName, desktopAssetNames, updateTargets, validateDesktopAssets, verifyDesktopRelease, verifyDesktopTarget } from '../../scripts/desktop/desktopArtifacts.mjs';
 import { prepare, verifyRelease } from '../../scripts/desktop/verifyDesktopRelease.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -53,12 +53,12 @@ test('config discovery uses the single .releaserc.json', () => {
 
 const desktop = yaml.load(read('.github/workflows/desktop.yaml'));
 
-test('desktop matrix stages all seven installers before publishing', () => {
+test('desktop matrix stages all seven installers, both macOS archives and five updater signatures', () => {
   const targets = desktop.jobs.package.strategy.matrix.include.map(({ target }) => target);
   assert.equal(new Set(targets).size, 5);
   const version = '1.2.3';
   const names = targets.flatMap((target) => desktopAssetNames(version, target)).sort();
-  assert.equal(names.length, 7);
+  assert.equal(names.length, 14);
   const directory = mkdtempSync(join(tmpdir(), 'datamorph-assets-'));
   try {
     assert.throws(() => validateDesktopAssets(directory, version), /Missing or empty/);
@@ -77,10 +77,50 @@ test('desktop matrix stages all seven installers before publishing', () => {
     sha: '${{ needs.plan.outputs.sha }}',
   });
   assert.equal(desktop.permissions.contents, 'read');
-  assert.equal(desktop.on.pull_request, undefined);
+  assert.deepEqual(desktop.on.pull_request.branches, ['main']);
   assert.ok(desktop.on.workflow_call);
   assert.ok('workflow_dispatch' in desktop.on);
-  assert.equal(desktop.concurrency['cancel-in-progress'], false);
+  assert.equal(desktop.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
+});
+
+test('signed assets bind the exact version, target, digest and source before publication', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'datamorph-signing-'));
+  const version = '1.2.3';
+  const sha = 'a'.repeat(40);
+  const cli = fileURLToPath(import.meta.resolve('@tauri-apps/cli/tauri.js'));
+  const key = join(directory, 'test.key');
+  const signer = (...args) => execFileSync(process.execPath, [cli, 'signer', ...args], { stdio: 'pipe' });
+  try {
+    signer('generate', '--ci', '--password', '', '--write-keys', key);
+    const publicKey = readFileSync(`${key}.pub`, 'utf8').trim();
+    for (const [target, [, extension]] of Object.entries(updateTargets)) {
+      const name = assetName(version, target, extension);
+      for (const installer of desktopAssetNames(version, target).filter((file) => !file.endsWith('.sig'))) {
+        writeFileSync(join(directory, installer), `test asset ${installer}`);
+      }
+      signer('sign', '--password', '', '--private-key-path', key, '--app-version', version, join(directory, name));
+      const { receipt } = verifyDesktopTarget(directory, version, sha, target, publicKey);
+      writeFileSync(join(directory, `receipt-${target}.json`), JSON.stringify(receipt));
+    }
+    const { names, platforms } = verifyDesktopRelease(directory, version, sha, publicKey);
+    assert.equal(names.length, 14);
+    assert.equal(Object.keys(platforms).length, 5);
+    assert.match(platforms['linux-x86_64-appimage'].url, /\/v1\.2\.3\/Datamorph_1\.2\.3_x86_64-unknown-linux-gnu\.AppImage$/);
+    assert.throws(() => verifyDesktopRelease(directory, version, 'b'.repeat(40), publicKey), /source/);
+    assert.throws(() => verifyDesktopRelease(directory, version, sha, ''), /public key/);
+    const intel = join(directory, assetName(version, 'x86_64-apple-darwin', 'app.tar.gz'));
+    const arm = join(directory, assetName(version, 'aarch64-apple-darwin', 'app.tar.gz'));
+    const signature = readFileSync(`${intel}.sig`);
+    writeFileSync(`${intel}.sig`, readFileSync(`${arm}.sig`));
+    assert.throws(() => verifyDesktopRelease(directory, version, sha, publicKey), /Invalid updater signature/);
+    writeFileSync(`${intel}.sig`, signature);
+    writeFileSync(intel, 'tampered asset');
+    assert.throws(() => verifyDesktopRelease(directory, version, sha, publicKey), /Invalid updater signature/);
+    rmSync(`${intel}.sig`);
+    assert.throws(() => verifyDesktopRelease(directory, version, sha, publicKey), /Missing or empty/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('a changed version or source SHA aborts before semantic-release writes a tag', () => {
@@ -105,16 +145,59 @@ test('workflow wiring requires a successful release and checks out its SHA', () 
     assert.equal(release.jobs.release.outputs[field], `\${{ steps.release.outputs.${field} }}`);
     assert.equal(docker.on.workflow_call.inputs[field].required, true);
   }
+  assert.equal(call.with.latest, "${{ needs.release.outputs.latest == 'true' }}");
+  assert.equal(release.jobs.release.outputs.latest, '${{ steps.release.outputs.latest }}');
+  assert.deepEqual(docker.on.workflow_call.inputs.latest, { required: true, type: 'boolean' });
   const steps = docker.jobs.push_to_registry.steps;
   assert.equal(steps.find((s) => s.uses?.startsWith('actions/checkout@')).with.ref, '${{ inputs.sha }}');
   const meta = steps.find((s) => s.id === 'meta');
   assert.match(meta.with.tags, /type=raw,value=\$\{\{ inputs.version \}\}/);
-  assert.match(meta.with.tags, /type=raw,value=latest/);
+  assert.match(meta.with.tags, /type=raw,value=latest,enable=\$\{\{ inputs.latest \}\}/);
   assert.equal(steps.find((s) => s.uses?.startsWith('docker/build-push-action@')).with.tags,
     '${{ steps.meta.outputs.tags }}');
   assert.doesNotMatch(read('.github/workflows/docker.yaml') + read('.github/workflows/release.yaml'),
     /head_commit|git log|npx semantic-release/);
   assert.ok(release.jobs.release.steps.some((s) => s.run === 'pnpm install --frozen-lockfile'));
+});
+
+test('publishing a tagged draft after a newer release preserves both latest channels', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'datamorph-late-release-'));
+  const asset = join(directory, 'SHA256SUMS');
+  writeFileSync(asset, 'release evidence');
+  const releases = [
+    { id: 9, tag_name: 'v2.9.0', draft: true, prerelease: false },
+    { id: 10, tag_name: 'v2.10.0', draft: true, prerelease: false },
+    { id: 20, tag_name: 'v3.0.0-rc.1', draft: false, prerelease: true },
+  ];
+  let githubLatest;
+  let dockerLatest;
+  const dockerVersions = [];
+  const api = {
+    assets: async () => [{
+      name: 'SHA256SUMS', state: 'uploaded', size: readFileSync(asset).length,
+      digest: `sha256:${createHash('sha256').update(readFileSync(asset)).digest('hex')}`,
+    }],
+    upload: () => assert.fail('The valid uploaded asset should be reused'),
+    publish: (id, latest) => {
+      const release = releases.find((entry) => entry.id === id);
+      release.draft = false;
+      if (latest) githubLatest = release.tag_name;
+    },
+  };
+  try {
+    for (const release of [releases[1], releases[0], releases[0]]) {
+      const version = release.tag_name.slice(1);
+      const latest = shouldPublishLatest(releases, version);
+      await finishDesktopRelease(api, release, [asset], latest);
+      dockerVersions.push(version);
+      if (latest) dockerLatest = version;
+    }
+    assert.equal(githubLatest, 'v2.10.0');
+    assert.equal(dockerLatest, '2.10.0');
+    assert.deepEqual(dockerVersions, ['2.10.0', '2.9.0', '2.9.0']);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('lockfile dependency specifiers match package.json', () => {
@@ -205,6 +288,8 @@ test('a failed asset upload resumes the same draft and only publishes a complete
     assert.deepEqual(attempts, ['arm.dmg', 'intel.dmg', 'intel.dmg', 'SHA256SUMS']);
     await finishDesktopRelease(api, draft, paths);
     assert.equal(attempts.length, 4);
+    uploaded.get('SHA256SUMS').digest = 'sha256:corrupted';
+    await assert.rejects(finishDesktopRelease(api, draft, paths), /Incomplete release: SHA256SUMS/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

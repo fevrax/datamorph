@@ -9,6 +9,11 @@ import { useLocale } from "@/i18n/useLocale";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { Icon } from "@/components/ui/icon";
+import {
+  DesktopRuntimeVersion,
+  DesktopUpdateAbout,
+  isDesktopApp,
+} from "@/platform";
 
 import { GroupLabel, SectionCard, SectionHeader } from "../settingPrimitives";
 
@@ -167,9 +172,11 @@ export function AboutContent() {
               </p>
             </div>
           </div>
-          <span className="w-fit rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground">
-            {appVersion}
-          </span>
+          {!isDesktopApp && (
+            <span className="w-fit rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground">
+              {appVersion}
+            </span>
+          )}
         </div>
       </SectionCard>
 
@@ -179,7 +186,9 @@ export function AboutContent() {
           <div className="min-w-0">
             <dt className="text-xs text-muted-foreground">{t("当前版本")}</dt>
             <dd className="mt-1 text-[13px] font-medium">
-              {APP_BUILD_INFO.version ? (
+              {isDesktopApp ? (
+                <DesktopRuntimeVersion />
+              ) : APP_BUILD_INFO.version ? (
                 <ExternalLink
                   showUrl
                   className="text-primary hover:underline"
@@ -222,55 +231,62 @@ export function AboutContent() {
             </dd>
           </div>
         </dl>
-        <div className="flex flex-col gap-3 border-t border-border/60 p-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 flex-1">
-            <div aria-live="polite" role="status">
-              <p className="text-[13px] font-medium">
-                {checkState.status === "error"
-                  ? errorText(checkState.error)
-                  : checkState.status === "checking"
-                    ? t("正在检查 GitHub 最新正式发布…")
-                    : (resultTitle ?? t("手动检查 GitHub 最新正式发布"))}
-              </p>
-              {latest ? (
-                <div className="mt-1 space-y-1 text-xs text-muted-foreground">
-                  <p>
-                    {comparison === "development"
-                      ? t("当前为开发构建，无法与正式版本比较。")
-                      : t("GitHub 最新正式版 v{0}", { 0: latest.version })}
-                  </p>
-                  <p>
-                    {t("上次检查：")}
-                    <time dateTime={new Date(latest.checkedAt).toISOString()}>
-                      {dateFormat.format(latest.checkedAt)}
-                    </time>
-                  </p>
-                </div>
-              ) : null}
+        {!isDesktopApp && (
+          <div className="flex flex-col gap-3 border-t border-border/60 p-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 flex-1">
+              <div aria-live="polite" role="status">
+                <p className="text-[13px] font-medium">
+                  {checkState.status === "error"
+                    ? errorText(checkState.error)
+                    : checkState.status === "checking"
+                      ? t("正在检查 GitHub 最新正式发布…")
+                      : (resultTitle ?? t("手动检查 GitHub 最新正式发布"))}
+                </p>
+                {latest ? (
+                  <div className="mt-1 space-y-1 text-xs text-muted-foreground">
+                    <p>
+                      {comparison === "development"
+                        ? t("当前为开发构建，无法与正式版本比较。")
+                        : t("GitHub 最新正式版 v{0}", { 0: latest.version })}
+                    </p>
+                    <p>
+                      {t("上次检查：")}
+                      <time dateTime={new Date(latest.checkedAt).toISOString()}>
+                        {dateFormat.format(latest.checkedAt)}
+                      </time>
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+              <ExternalLink
+                showUrl
+                className="mt-2 inline-flex text-xs text-primary hover:underline"
+                href={latest ? releaseUrl(latest.version) : RELEASES_URL}
+              >
+                {latest ? t("查看更新日志") : t("查看全部发布")}
+              </ExternalLink>
             </div>
-            <ExternalLink
-              showUrl
-              className="mt-2 inline-flex text-xs text-primary hover:underline"
-              href={latest ? releaseUrl(latest.version) : RELEASES_URL}
+            <Button
+              className="w-fit"
+              isLoading={checkState.status === "checking"}
+              size="sm"
+              onPress={() => void checkForUpdates()}
             >
-              {latest ? t("查看更新日志") : t("查看全部发布")}
-            </ExternalLink>
+              {checkState.status === "checking"
+                ? t("检查中…")
+                : checkState.status === "error"
+                  ? t("重新检查")
+                  : t("检查更新")}
+            </Button>
           </div>
-          <Button
-            className="w-fit"
-            isLoading={checkState.status === "checking"}
-            size="sm"
-            onPress={() => void checkForUpdates()}
-          >
-            {checkState.status === "checking"
-              ? t("检查中…")
-              : checkState.status === "error"
-                ? t("重新检查")
-                : t("检查更新")}
-          </Button>
-        </div>
+        )}
       </SectionCard>
 
+      {isDesktopApp && (
+        <div className="mt-5">
+          <DesktopUpdateAbout />
+        </div>
+      )}
       {/* 双列：功能特点 + 技术支持 */}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div>

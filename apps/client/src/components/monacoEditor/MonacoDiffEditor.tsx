@@ -1,5 +1,6 @@
 import { errorText } from "@/i18n/diagnostics";
 import { t } from "@/i18n";
+import { isWorkspaceLocked } from "@/platform/workspaceEditLock";
 import { useLocale } from "@/i18n/useLocale";
 import AIAssistantHeader from "@/components/ai/AIAssistantHeader";
 import { Sheet } from "@/components/ui/sheet";
@@ -242,6 +243,7 @@ export default function MonacoDiffEditor({
               diff.current.getModifiedEditor(),
             ];
   const apply = (side: Side, text: string) => {
+    if (isWorkspaceLocked()) return;
     for (const ed of editors(side)) {
       if (ed.getOption(monaco.editor.EditorOption.readOnly)) {
         const model = ed.getModel();

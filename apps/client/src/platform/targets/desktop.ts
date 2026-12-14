@@ -1,4 +1,21 @@
 import { t } from "@/i18n";
+import { lazy } from "react";
+
+export const DesktopIntegration = lazy(() =>
+  import("@/components/desktop/DesktopUpdates").then(
+    ({ DesktopIntegration }) => ({ default: DesktopIntegration }),
+  ),
+);
+export const DesktopUpdateAbout = lazy(() =>
+  import("@/components/desktop/DesktopUpdates").then(
+    ({ DesktopUpdateAbout }) => ({ default: DesktopUpdateAbout }),
+  ),
+);
+export const DesktopRuntimeVersion = lazy(() =>
+  import("@/components/desktop/DesktopUpdates").then(
+    ({ DesktopRuntimeVersion }) => ({ default: DesktopRuntimeVersion }),
+  ),
+);
 
 export function openExternal(url: string): void {
   void import("@tauri-apps/plugin-opener")

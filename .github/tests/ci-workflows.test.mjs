@@ -28,14 +28,22 @@ test('all workflow YAML files parse cleanly and Share E2E workflow is removed', 
   }
 });
 
-test('desktop workflow is excluded from automatic pull_request runs', () => {
+test('desktop pull requests use isolated keys and run packaged upgrade checks', () => {
   const desktop = readWorkflow('desktop.yaml');
-  assert.equal(desktop.on.pull_request, undefined);
+  assert.deepEqual(desktop.on.pull_request.branches, ['main']);
   assert.equal(desktop.on.push, undefined);
   assert.ok(desktop.on.workflow_call);
   assert.ok('workflow_dispatch' in desktop.on);
   assert.equal(desktop.permissions.contents, 'read');
-  assert.equal(desktop.concurrency['cancel-in-progress'], false);
+  assert.equal(desktop.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
+  assert.equal(desktop.jobs['upgrade-smoke'].strategy.matrix.include.length, 3);
+  const steps = desktop.jobs.package.steps;
+  const test = steps.find((step) => step.name === 'Sign and verify isolated update');
+  const production = steps.find((step) => step.name === 'Sign and verify release update');
+  assert.equal(test.if, "inputs.version == ''");
+  assert.ok(!JSON.stringify(test).includes('secrets.'));
+  assert.equal(production.if, "inputs.version != ''");
+  assert.match(production.env.TAURI_SIGNING_PRIVATE_KEY, /secrets\.TAURI_SIGNING_PRIVATE_KEY/);
 });
 
 test('CI workflows avoid feature-branch push double runs and enforce paths, concurrency, and read permissions', () => {

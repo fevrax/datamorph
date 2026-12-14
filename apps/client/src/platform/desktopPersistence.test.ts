@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import localforage from "localforage";
+import { storage } from "../lib/indexedDBStore";
 import { StorageManager } from "../lib/storage/StorageManager";
 
 test("desktop close saves current settings and queued tab writes respect the persistence switch", async (t) => {
   const settingsWrites: unknown[] = [];
+  t.mock.method(StorageManager.prototype, "get", async () => null);
+  t.mock.method(storage, "getItem", async () => null);
+  t.mock.method(
+    storage,
+    "setItem",
+    async (_key: string, value: unknown) => value,
+  );
   t.mock.method(
     StorageManager.prototype,
     "set",

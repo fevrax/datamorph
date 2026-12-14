@@ -1,5 +1,5 @@
 import { t } from "@/i18n";
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import {
   SettingsSidebar,
@@ -65,7 +65,10 @@ const MENU_ITEMS: SettingsMenuItem[] = [
 ];
 
 export default function SettingsPage() {
-  const [activeTab, setActiveTab] = useState("general");
+  const [params, setParams] = useSearchParams();
+  const activeTab =
+    MENU_ITEMS.find(({ key }) => key === params.get("section"))?.key ??
+    "general";
 
   const renderContent = () => {
     switch (activeTab) {
@@ -92,7 +95,7 @@ export default function SettingsPage() {
         <SettingsSidebar
           activeTab={activeTab}
           items={MENU_ITEMS}
-          onSelect={setActiveTab}
+          onSelect={(section) => setParams({ section }, { replace: true })}
         />
 
         <div className="min-w-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5 md:px-6 md:py-6">

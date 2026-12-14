@@ -2,12 +2,13 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import semanticRelease from "semantic-release";
-import { validateDesktopAssets } from "./desktopArtifacts.mjs";
+import { sha256, verifyDesktopRelease } from "./desktopArtifacts.mjs";
 import {
   findTaggedDraft,
   finishDesktopRelease,
   githubRelease,
   listReleases,
+  shouldPublishLatest,
   sourceMarker,
 } from "./desktopReleaseGitHub.mjs";
 
@@ -39,12 +40,12 @@ if (process.argv[2] === "plan") {
     throw new Error("Missing or invalid release plan");
   }
   const directory = resolve("desktop-assets");
-  const names = validateDesktopAssets(directory, RELEASE_VERSION);
-  const sums = execFileSync("sha256sum", names, {
-    cwd: directory,
-    encoding: "utf8",
-  });
-  writeFileSync(resolve(directory, "SHA256SUMS"), sums);
+  if (git("rev-parse", "HEAD") !== RELEASE_SHA) {
+    throw new Error("Release checkout does not match the planned source");
+  }
+  const { names, platforms } = verifyDesktopRelease(
+    directory, RELEASE_VERSION, RELEASE_SHA, process.env.DESKTOP_UPDATER_PUBLIC_KEY,
+  );
 
   const tag = `v${RELEASE_VERSION}`;
   const findRelease = () =>
@@ -62,15 +63,34 @@ if (process.argv[2] === "plan") {
     }
   }
   const release = findRelease();
-  if (!release?.body?.startsWith(sourceMarker(RELEASE_SHA))) {
+  const marker = sourceMarker(RELEASE_SHA);
+  if (
+    !release?.body?.startsWith(marker) ||
+    release.target_commitish !== RELEASE_SHA ||
+    release.prerelease ||
+    git("rev-list", "-n", "1", tag) !== RELEASE_SHA
+  ) {
     throw new Error(`Release ${tag} does not match the planned source`);
   }
+  const manifest = {
+    version: RELEASE_VERSION,
+    notes: release.body.slice(marker.length).trim(),
+    pub_date: new Date(release.created_at).toISOString(),
+    source_sha: RELEASE_SHA,
+    platforms,
+  };
+  writeFileSync(resolve(directory, "latest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  const assets = [...names, "latest.json"].sort();
+  const sums = assets.map((name) => `${sha256(resolve(directory, name))}  ${name}\n`).join("");
+  writeFileSync(resolve(directory, "SHA256SUMS"), sums);
+  const latest = shouldPublishLatest(listReleases(), RELEASE_VERSION);
   await finishDesktopRelease(
     githubRelease,
     release,
-    [...names, "SHA256SUMS"].map((name) => resolve(directory, name)),
+    [...assets, "SHA256SUMS"].map((name) => resolve(directory, name)),
+    latest,
   );
-  output(`published=true\nversion=${RELEASE_VERSION}\nsha=${RELEASE_SHA}\n`);
+  output(`published=true\nversion=${RELEASE_VERSION}\nsha=${RELEASE_SHA}\nlatest=${latest}\n`);
 } else {
   throw new Error("Expected plan or publish");
 }

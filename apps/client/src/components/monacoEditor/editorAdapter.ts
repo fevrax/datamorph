@@ -1,4 +1,5 @@
 import type * as monaco from "monaco-editor";
+import { isWorkspaceLocked } from "@/platform/workspaceEditLock";
 import { saveEditorView } from "./modelRegistry";
 export interface EditorAdapter {
   read(): string;
@@ -14,6 +15,7 @@ export function createEditorAdapter(
   return {
     read: () => editor.getValue(),
     apply(text) {
+      if (isWorkspaceLocked()) return;
       const model = editor.getModel();
       if (!model || model.getValue() === text) return;
       editor.pushUndoStop();

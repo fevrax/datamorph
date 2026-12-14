@@ -27,6 +27,11 @@ export type MonacoEditorCDN = "local" | "cdn";
 export interface SettingsState {
   locale?: Locale;
   shareSite?: string;
+  autoCheckDesktopUpdates: boolean;
+  autoDownloadDesktopUpdates: boolean;
+  ignoredDesktopUpdate?: string;
+  desktopUpdateReminder?: { version: string; until: number };
+  desktopUpdateCheckedAt?: number;
   setShareSite: (site: string) => Promise<void>;
   setInterfaceLocale: (locale: Locale) => Promise<void>;
   // 侧边栏展开状态
@@ -86,13 +91,27 @@ export const useSettingsStore = create<SettingsState>()(
       (set) => ({
         locale: undefined,
         shareSite: undefined,
+        autoCheckDesktopUpdates: true,
+        autoDownloadDesktopUpdates: false,
         setShareSite: async (shareSite) => {
-          set({ shareSite });
-          await flushSettingsStore().catch(reportSettingsSaveError);
+          await useSettingsStore
+            .getState()
+            .syncSettingsStore()
+            .then(() => {
+              set({ shareSite });
+              return flushSettingsStore();
+            })
+            .catch(reportSettingsSaveError);
         },
         setInterfaceLocale: async (locale) => {
-          set({ locale });
-          await flushSettingsStore().catch(reportSettingsSaveError);
+          await useSettingsStore
+            .getState()
+            .syncSettingsStore()
+            .then(() => {
+              set({ locale });
+              return flushSettingsStore();
+            })
+            .catch(reportSettingsSaveError);
         },
         // 初始状态
         expandSidebar: true,
@@ -143,29 +162,44 @@ export const useSettingsStore = create<SettingsState>()(
         setNewTabShortcut: (value: string) => set({ newTabShortcut: value }),
         setCloseTabShortcut: (value: string) =>
           set({ closeTabShortcut: value }),
-        setPersistentDataEnabled: (value: boolean) =>
-          set({ persistentDataEnabled: value }),
+        setPersistentDataEnabled: (value: boolean) => {
+          if (!settingsLoaded)
+            pendingSettingsEdits.persistentDataEnabled = value;
+          set({ persistentDataEnabled: value });
+        },
         setAiAutoTabNamingEnabled: (value: boolean) =>
           set({ aiAutoTabNamingEnabled: value }),
         setSettings: (settings: Partial<SettingsState>) => set(settings),
         // 从存储同步设置数据
-        syncSettingsStore: () =>
-          (settingsHydration ??= (async () => {
+        syncSettingsStore: () => {
+          if (settingsLoaded) return Promise.resolve();
+          return (settingsHydration ??= (async () => {
             const settings =
               await storageManager.get<SettingsState>(DB_SETTINGS);
-            if (settings) {
+            const edits = pendingSettingsEdits;
+            pendingSettingsEdits = {};
+            settingsLoaded = true;
+            if (settings || Object.keys(edits).length) {
               set({
-                ...settings,
-                locale: normalizeLocale(settings.locale),
-                timestampTimeZone: normalizeTimeZone(
-                  settings.timestampTimeZone,
-                ),
-                aiAutoTabNamingEnabled: Boolean(
-                  settings.aiAutoTabNamingEnabled,
-                ),
+                ...(settings && {
+                  ...settings,
+                  locale: normalizeLocale(settings.locale),
+                  timestampTimeZone: normalizeTimeZone(
+                    settings.timestampTimeZone,
+                  ),
+                  aiAutoTabNamingEnabled: Boolean(
+                    settings.aiAutoTabNamingEnabled,
+                  ),
+                }),
+                // Tab persistence must see the restored settings and the
+                // current session's choices together.
+                ...edits,
               });
             }
-          })()),
+          })().finally(() => {
+            settingsHydration = undefined;
+          }));
+        },
       }),
       { name: "settingsStore", enabled: true },
     ),
@@ -174,6 +208,8 @@ export const useSettingsStore = create<SettingsState>()(
 
 const DB_SETTINGS = "settings";
 let settingsHydration: Promise<void> | undefined;
+let settingsLoaded = false;
+let pendingSettingsEdits: Partial<SettingsState> = {};
 
 // 防抖保存设置到存储
 let settingsSaveTimeout: NodeJS.Timeout;
@@ -182,6 +218,11 @@ const timeout = 1000;
 const getPersistedSettings = (settings: SettingsState) => ({
   locale: settings.locale,
   shareSite: settings.shareSite,
+  autoCheckDesktopUpdates: settings.autoCheckDesktopUpdates,
+  autoDownloadDesktopUpdates: settings.autoDownloadDesktopUpdates,
+  ignoredDesktopUpdate: settings.ignoredDesktopUpdate,
+  desktopUpdateReminder: settings.desktopUpdateReminder,
+  desktopUpdateCheckedAt: settings.desktopUpdateCheckedAt,
   expandSidebar: settings.expandSidebar,
   monacoEditorCDN: settings.monacoEditorCDN,
   chatStyle: settings.chatStyle,
@@ -223,6 +264,7 @@ export async function flushSettingsStore({
   throwOnError = false,
 } = {}): Promise<void> {
   clearTimeout(settingsSaveTimeout);
+  await useSettingsStore.getState().syncSettingsStore();
   const settings = useSettingsStore.getState();
   await persistSettings(settings);
   if (
@@ -238,7 +280,20 @@ useSettingsStore.subscribe((state) => state.locale, setLocalePreference);
 
 useSettingsStore.subscribe(
   (state) => state,
-  (settings) => {
+  (settings, previous) => {
+    // A snapshot built before a successful read can contain defaults for
+    // existing settings. Keep only the fields changed in this session.
+    if (!settingsLoaded) {
+      const before = getPersistedSettings(previous);
+      for (const [key, value] of Object.entries(
+        getPersistedSettings(settings),
+      )) {
+        if (!Object.is(before[key as keyof typeof before], value)) {
+          Object.assign(pendingSettingsEdits, { [key]: value });
+        }
+      }
+      return;
+    }
     clearTimeout(settingsSaveTimeout);
     settingsSaveTimeout = setTimeout(() => {
       void persistSettings(settings).catch(reportSettingsSaveError);

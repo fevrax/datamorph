@@ -2,6 +2,9 @@
 
 use tauri::{webview::NewWindowResponse, WebviewWindowBuilder};
 
+mod menu;
+mod updater;
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -9,6 +12,19 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::DesktopUpdater::default())
+        .manage(menu::MenuState::default())
+        .invoke_handler(tauri::generate_handler![
+            updater::desktop_update_environment,
+            updater::desktop_update_check,
+            updater::desktop_update_download,
+            updater::desktop_update_cancel,
+            updater::desktop_update_install,
+            menu::desktop_menu_set,
+            menu::desktop_menu_update,
+        ])
+        .on_menu_event(|app, event| menu::dispatch(app, event.id().as_ref()))
         .setup(|app| {
             let window = &app.config().app.windows[0];
             WebviewWindowBuilder::from_config(app, window)?

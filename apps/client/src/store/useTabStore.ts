@@ -1,5 +1,6 @@
 import { saveFile } from "@/platform";
 import { t } from "@/i18n";
+import { isWorkspaceLocked } from "@/platform/workspaceEditLock";
 import type { EncodingType, EncodingOptions } from "@/utils/encodingConverter";
 import type { NamingFormat } from "@/utils/keyNamingConverter";
 import { create } from "zustand";
@@ -132,6 +133,7 @@ interface TabStore {
   activeTabKey: string;
   nextKey: number;
   hydrated: boolean;
+  restoreFailed: boolean;
   saveStatus: "saved" | "saving" | "error";
   storageError: string | null;
   activeTab: () => TabItem;
@@ -267,6 +269,7 @@ function makeTab(
   };
 }
 function patch(key: string, update: (tab: TabItem) => TabItem) {
+  if (isWorkspaceLocked()) return;
   useTabStore.setState((s) => {
     const current = s.tabs.find((t) => t.key === key);
     if (!current) return s;
@@ -277,6 +280,7 @@ function patch(key: string, update: (tab: TabItem) => TabItem) {
   });
 }
 function recordHistory(key: string) {
+  if (isWorkspaceLocked()) return;
   const tab = useTabStore.getState().getTabByKey(key);
   if (
     !tab ||
@@ -322,6 +326,7 @@ function updateContent(
   content: string,
   changes?: readonly TextChange[],
 ) {
+  if (isWorkspaceLocked()) return;
   const tab = useTabStore.getState().getTabByKey(key);
   if (!tab || tab.content === content) return;
   const encoder = new TextEncoder();
@@ -374,6 +379,7 @@ function updateContent(
   );
 }
 function closeKeys(keys: string[]) {
+  if (isWorkspaceLocked()) return [];
   const store = useTabStore.getState();
   for (const key of keys) {
     clearTimeout(historyTimers.get(key));
@@ -478,6 +484,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
   activeTabKey: "",
   nextKey: 1,
   hydrated: false,
+  restoreFailed: false,
   saveStatus: "saved",
   storageError: null,
   activeTab: () => get().getTabByKey(get().activeTabKey) || get().tabs[0],
@@ -487,6 +494,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
     set({ tabs: [tab], activeTabKey: tab.key, nextKey: 2 });
   },
   addTab: (title, content, extraData, editorSettings) => {
+    if (isWorkspaceLocked()) return "";
     const explicitTitle = title?.trim() || undefined;
     let createdKey = "";
     set((s) => {
@@ -519,6 +527,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
     return createdKey;
   },
   openToolboxTab: () => {
+    if (isWorkspaceLocked()) return "";
     const source = get().activeTab();
     const existing = get().tabs.find((t) => t.kind === "toolbox");
     if (existing) {
@@ -553,6 +562,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
     return tab.key;
   },
   addToolTab: (tool) => {
+    if (isWorkspaceLocked()) return "";
     const active = get().activeTab();
     const current =
       active?.kind === "toolbox"
@@ -602,7 +612,8 @@ export const useTabStore = create<TabStore>((set, get) => ({
         : { ...t, toolState: { ...t.toolState, [name]: value } },
     ),
   setActiveTab: (key) => {
-    if (get().getTabByKey(key)) set({ activeTabKey: key });
+    if (!isWorkspaceLocked() && get().getTabByKey(key))
+      set({ activeTabKey: key });
   },
   renameTab: (key, title) => {
     const trimmed = title.trim();
@@ -702,6 +713,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
     patch(key, (t) => ({ ...t, history: [] }));
   },
   clearUserData: async () => {
+    if (isWorkspaceLocked()) return;
     resetting = true;
     clearTimeout(broadcastTimer);
     pendingBroadcasts.clear();
@@ -725,6 +737,7 @@ export const useTabStore = create<TabStore>((set, get) => ({
       dirty.clear();
       removed.clear();
       get().initTab();
+      set({ restoreFailed: false });
     } finally {
       resetting = false;
     }
@@ -733,18 +746,20 @@ export const useTabStore = create<TabStore>((set, get) => ({
   },
   syncTabStore: () => {
     if (hydration) return hydration;
+    if (get().hydrated && !get().restoreFailed) return Promise.resolve();
     hydration = (async () => {
       try {
         await useSettingsStore.getState().syncSettingsStore();
-      } catch (error) {
-        console.error("Settings restore failed", error);
-      }
-      if (!useSettingsStore.getState().persistentDataEnabled) {
-        get().initTab();
-        set({ hydrated: true });
-        return;
-      }
-      try {
+        if (!useSettingsStore.getState().persistentDataEnabled) {
+          if (!get().tabs.length) get().initTab();
+          set({
+            hydrated: true,
+            restoreFailed: false,
+            saveStatus: "saved",
+            storageError: null,
+          });
+          return;
+        }
         let tabs: TabItem[] = [];
         const keys = await db.keys();
         for (const key of keys.filter((k) => k.startsWith("document:"))) {
@@ -796,16 +811,34 @@ export const useTabStore = create<TabStore>((set, get) => ({
           tabs.sort(
             (a, b) => meta.order.indexOf(a.key) - meta.order.indexOf(b.key),
           );
+        // A readable workspace can still be recovered after editing in the
+        // fallback workspace. Keep those drafts alongside the recovered tabs.
+        const fallback = get();
+        const drafts = fallback.restoreFailed
+          ? fallback.tabs.filter(
+              (tab) =>
+                tab.kind !== "document" ||
+                tab.editorSettings.filename ||
+                tab.content ||
+                tab.diffModifiedValue ||
+                tab.history.length ||
+                Object.keys(tab.toolState).length,
+            )
+          : [];
+        tabs.push(...drafts);
         tabs = tabs.length
           ? assignMissingDefaultTabNames(tabs)
           : [makeTab(undefined, "", undefined, formatDefaultTabName(1))];
         set({
           tabs,
           nextKey: nextDefaultTabNumber(tabs, meta?.nextKey || 1),
-          activeTabKey: tabs.some((t) => t.key === meta?.activeTabKey)
-            ? meta!.activeTabKey
-            : tabs[0].key,
+          activeTabKey: drafts.some((tab) => tab.key === fallback.activeTabKey)
+            ? fallback.activeTabKey
+            : tabs.some((t) => t.key === meta?.activeTabKey)
+              ? meta!.activeTabKey
+              : tabs[0].key,
           hydrated: true,
+          restoreFailed: false,
         });
         for (const tab of tabs) dirty.add(tab.key);
         await flushTabStore();
@@ -813,28 +846,43 @@ export const useTabStore = create<TabStore>((set, get) => ({
         if (!get().tabs.length) get().initTab();
         set({
           hydrated: true,
+          restoreFailed: true,
           saveStatus: "error",
           storageError: t("无法恢复本地数据，旧数据已保留。") + String(error),
         });
       }
-    })();
+    })().finally(() => {
+      hydration = undefined;
+    });
     return hydration;
   },
 }));
 export async function flushTabStore({
   throwOnError = false,
 } = {}): Promise<void> {
-  flushBroadcasts();
   clearTimeout(timer);
-  if (!useSettingsStore.getState().persistentDataEnabled || resetting) return;
+  if (useTabStore.getState().restoreFailed || resetting) {
+    if (throwOnError) throw new Error("Workspace is unavailable for saving");
+    return;
+  }
+  flushBroadcasts();
+  if (!useSettingsStore.getState().persistentDataEnabled) return;
   const attempt = writing.then(async () => {
     const state = useTabStore.getState();
     if (
       !state.hydrated ||
+      state.restoreFailed ||
       resetting ||
       !useSettingsStore.getState().persistentDataEnabled
-    )
+    ) {
+      if (
+        throwOnError &&
+        (!state.hydrated || state.restoreFailed || resetting)
+      ) {
+        throw new Error("Workspace is unavailable for saving");
+      }
       return;
+    }
     const keys = [...dirty];
     const deletes = [...removed];
     dirty.clear();
@@ -907,7 +955,11 @@ useTabStore.subscribe((state, previous) => {
     if (old !== tab) {
       dirty.add(tab.key);
       changed = true;
-      if (state.hydrated && useSettingsStore.getState().persistentDataEnabled)
+      if (
+        state.hydrated &&
+        !state.restoreFailed &&
+        useSettingsStore.getState().persistentDataEnabled
+      )
         queueBroadcast(tab, old?.revision || 0);
     }
   }
@@ -916,13 +968,18 @@ useTabStore.subscribe((state, previous) => {
       pendingBroadcasts.delete(old.key);
       removed.add(old.key);
       changed = true;
-      if (state.hydrated && useSettingsStore.getState().persistentDataEnabled)
+      if (
+        state.hydrated &&
+        !state.restoreFailed &&
+        useSettingsStore.getState().persistentDataEnabled
+      )
         channel?.postMessage({ windowId, type: "close", key: old.key });
     }
   }
   if (
     (changed || state.activeTabKey !== previous.activeTabKey) &&
-    state.hydrated
+    state.hydrated &&
+    !state.restoreFailed
   ) {
     if (
       useSettingsStore.getState().persistentDataEnabled &&
@@ -938,6 +995,8 @@ if (channel)
     const message = event.data;
     if (
       message.windowId === windowId ||
+      isWorkspaceLocked() ||
+      useTabStore.getState().restoreFailed ||
       !useSettingsStore.getState().persistentDataEnabled
     )
       return;
