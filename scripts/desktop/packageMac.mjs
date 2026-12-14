@@ -50,7 +50,13 @@ try {
     throw new Error(`Expected app version ${process.env.APP_VERSION}, got ${actualVersion}`);
   }
   const archive = join(staging, "Datamorph.app.tar.gz");
-  run("tar", ["-czf", archive, "-C", staging, appName]);
+  // The updater strips the leading app directory from every entry. macOS tar
+  // otherwise emits a top-level AppleDouble sidecar that cannot be installed.
+  run("tar", ["--disable-copyfile", "-czf", archive, "-C", staging, appName]);
+  const entries = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).trim().split("\n");
+  if (!entries.length || entries.some((entry) => !entry.startsWith(`${appName}/`))) {
+    throw new Error("The updater archive must contain only the signed application tree");
+  }
   const image = join(staging, "Datamorph.dmg");
   run(python, [
     "-m", "dmgbuild",

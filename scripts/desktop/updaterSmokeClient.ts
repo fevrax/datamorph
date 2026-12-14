@@ -6,6 +6,7 @@ import { isWorkspaceLocked } from "@/platform/workspaceEditLock";
 import { useOpenAIConfigStore } from "@/store/useOpenAIConfigStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTabStore } from "@/store/useTabStore";
+import { LATEST_RELEASE_API_URL, releaseUrl } from "@/utils/appVersion";
 import {
   cancelDesktopDownload,
   checkDesktopUpdate,
@@ -34,14 +35,65 @@ async function waitForProgress() {
   }
 }
 
+async function waitFor(condition: () => boolean, message: string) {
+  const deadline = Date.now() + 10_000;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(message);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+async function verifyManualPackage() {
+  const originalFetch = window.fetch;
+  window.fetch = (input, init) => {
+    if (String(input) === LATEST_RELEASE_API_URL) {
+      return Promise.resolve(new Response(JSON.stringify({ tag_name: "v92.0.1", draft: false, prerelease: false })));
+    }
+    return originalFetch(input, init);
+  };
+  useSettingsStore.setState({ autoCheckDesktopUpdates: false });
+  await checkDesktopUpdate();
+  expect(useUpdateStore.getState().stage === "available", "The manual package did not find the stable release");
+  await downloadDesktopUpdate();
+  expect(useUpdateStore.getState().stage === "available", "The manual package started a native update");
+  window.location.hash = "/settings?section=about";
+  await waitFor(() => Array.from(document.querySelectorAll<HTMLAnchorElement>("a")).some(
+    (link) => link.href === releaseUrl("92.0.1"),
+  ), "About did not show the manual download link");
+  await report("result", "PASS: manual update mode found the stable release and linked to the installer");
+  await getCurrentWindow().destroy();
+}
+
+async function verifyLinuxMonacoShortcuts() {
+  const tabs = useTabStore.getState();
+  const key = tabs.addTab(`shortcut-${tabName}`, "keyboard fixture");
+  const content = () => useTabStore.getState().getTabByKey(key)?.content;
+  const input = () => document.querySelector<HTMLTextAreaElement>(".monaco-editor textarea.inputarea");
+  await waitFor(() => Boolean(input()) && Boolean(document.querySelector(".monaco-editor .view-lines")?.textContent?.includes("keyboard fixture")),
+    "Monaco textbox did not mount");
+  input()?.focus();
+  await report("keys", "copy-paste");
+  await waitFor(() => content() === "keyboard fixturekeyboard fixture", "Native select all, copy and paste did not reach Monaco");
+  await report("keys", "undo");
+  await waitFor(() => content() === "keyboard fixture", "Native undo did not reach Monaco");
+  await report("keys", "settings");
+  await waitFor(() => window.location.hash.startsWith("#/settings"), "The native Settings accelerator did not navigate");
+  await report("phase", "PASS: X11 keyboard events exercised Monaco select all, copy, paste and undo, and the native Settings accelerator");
+}
+
 export async function runUpdaterSmoke() {
   const workspace = useTabStore.getState();
   const settings = useSettingsStore.getState();
   await workspace.syncTabStore();
   const runtime = await desktopUpdater.environment();
   try {
-    expect(runtime.mode === "native", `Expected native updater, got ${runtime.mode}`);
     expect(runtime.arch === "__TEST_ARCH__", `Unexpected runtime architecture ${runtime.arch}`);
+    if (runtime.os === "linux" && runtime.mode === "manual") {
+      expect(runtime.version === "92.0.0", "Unexpected manual package version");
+      await verifyManualPackage();
+      return;
+    }
+    expect(runtime.mode === "native", `Expected native updater, got ${runtime.mode}`);
     if (runtime.version === "92.0.1") {
       expect(useTabStore.getState().tabs.some((tab) => tab.title === tabName && tab.content === documentContent), "Missing latest tab after restarting");
       expect(useSettingsStore.getState().locale === "zh-CN", "Language setting was not restored");
@@ -55,6 +107,7 @@ export async function runUpdaterSmoke() {
     expect(runtime.version === "92.0.0", `Unexpected initial version ${runtime.version}`);
     useSettingsStore.setState({ autoCheckDesktopUpdates: false });
     await settings.setInterfaceLocale("en");
+    if (runtime.os === "linux") await verifyLinuxMonacoShortcuts();
     for (const scenario of ["downgrade", "prerelease", "wrong-platform", "missing"]) {
       await report("scenario", scenario);
       await checkDesktopUpdate();

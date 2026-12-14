@@ -162,8 +162,11 @@ export const useSettingsStore = create<SettingsState>()(
         setNewTabShortcut: (value: string) => set({ newTabShortcut: value }),
         setCloseTabShortcut: (value: string) =>
           set({ closeTabShortcut: value }),
-        setPersistentDataEnabled: (value: boolean) =>
-          set({ persistentDataEnabled: value }),
+        setPersistentDataEnabled: (value: boolean) => {
+          if (!settingsLoaded)
+            pendingSettingsEdits.persistentDataEnabled = value;
+          set({ persistentDataEnabled: value });
+        },
         setAiAutoTabNamingEnabled: (value: boolean) =>
           set({ aiAutoTabNamingEnabled: value }),
         setSettings: (settings: Partial<SettingsState>) => set(settings),
@@ -173,19 +176,26 @@ export const useSettingsStore = create<SettingsState>()(
           return (settingsHydration ??= (async () => {
             const settings =
               await storageManager.get<SettingsState>(DB_SETTINGS);
-            if (settings) {
+            const edits = pendingSettingsEdits;
+            pendingSettingsEdits = {};
+            settingsLoaded = true;
+            if (settings || Object.keys(edits).length) {
               set({
-                ...settings,
-                locale: normalizeLocale(settings.locale),
-                timestampTimeZone: normalizeTimeZone(
-                  settings.timestampTimeZone,
-                ),
-                aiAutoTabNamingEnabled: Boolean(
-                  settings.aiAutoTabNamingEnabled,
-                ),
+                ...(settings && {
+                  ...settings,
+                  locale: normalizeLocale(settings.locale),
+                  timestampTimeZone: normalizeTimeZone(
+                    settings.timestampTimeZone,
+                  ),
+                  aiAutoTabNamingEnabled: Boolean(
+                    settings.aiAutoTabNamingEnabled,
+                  ),
+                }),
+                // Tab persistence must see the restored settings and the
+                // current session's choices together.
+                ...edits,
               });
             }
-            settingsLoaded = true;
           })().finally(() => {
             settingsHydration = undefined;
           }));
@@ -199,6 +209,7 @@ export const useSettingsStore = create<SettingsState>()(
 const DB_SETTINGS = "settings";
 let settingsHydration: Promise<void> | undefined;
 let settingsLoaded = false;
+let pendingSettingsEdits: Partial<SettingsState> = {};
 
 // 防抖保存设置到存储
 let settingsSaveTimeout: NodeJS.Timeout;
@@ -269,10 +280,20 @@ useSettingsStore.subscribe((state) => state.locale, setLocalePreference);
 
 useSettingsStore.subscribe(
   (state) => state,
-  (settings) => {
+  (settings, previous) => {
     // A snapshot built before a successful read can contain defaults for
-    // existing settings. Only schedule writes after hydration has succeeded.
-    if (!settingsLoaded) return;
+    // existing settings. Keep only the fields changed in this session.
+    if (!settingsLoaded) {
+      const before = getPersistedSettings(previous);
+      for (const [key, value] of Object.entries(
+        getPersistedSettings(settings),
+      )) {
+        if (!Object.is(before[key as keyof typeof before], value)) {
+          Object.assign(pendingSettingsEdits, { [key]: value });
+        }
+      }
+      return;
+    }
     clearTimeout(settingsSaveTimeout);
     settingsSaveTimeout = setTimeout(() => {
       void persistSettings(settings).catch(reportSettingsSaveError);

@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { createReadStream, mkdtempSync, readFileSync, writeFileSync, rmSync, chmodSync, realpathSync, statSync } from "node:fs";
+import { createReadStream, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, chmodSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -28,7 +28,6 @@ let scenario;
 let signature;
 let slowChecks = 0;
 let receiveResult;
-const observedResult = new Promise((resolve) => { receiveResult = resolve; });
 const server = createServer(async (request, response) => {
   response.setHeader("Access-Control-Allow-Origin", "*");
   if (request.method === "POST") {
@@ -37,6 +36,21 @@ const server = createServer(async (request, response) => {
     if (request.url === "/scenario") scenario = text;
     else if (request.url === "/phase") console.log(text);
     else if (request.url === "/result") receiveResult(text);
+    else if (request.url === "/keys") {
+      const keys = {
+        "copy-paste": ["ctrl+a", "ctrl+c", "End", "ctrl+v"],
+        undo: ["ctrl+z"],
+        settings: ["ctrl+comma"],
+      }[text];
+      if (!keys || process.platform !== "linux") { response.writeHead(400).end(); return; }
+      try {
+        execFileSync("xdotool", ["search", "--name", "^Datamorph Updater Test$", "windowfocus", "key", "--clearmodifiers", "--delay", "150", ...keys], { timeout: 15_000 });
+      } catch (error) {
+        console.error(error.message);
+        response.writeHead(500).end();
+        return;
+      }
+    }
     else { response.writeHead(404).end(); return; }
     response.end("ok");
     return;
@@ -91,12 +105,29 @@ function build(version, port) {
   };
   node(["scripts/desktop/desktopArtifacts.mjs", "configure"], env);
   if (mac) node(["scripts/desktop/packageMac.mjs", target], env);
-  else node([cli, "build", "--debug", "--target", target, "--bundles", windows ? "nsis" : "appimage"], env, resolve("apps/desktop"));
+  else node([cli, "build", "--debug", "--target", target], env, resolve("apps/desktop"));
   node(["scripts/desktop/desktopArtifacts.mjs", "stage", target], env);
 }
 
-let app;
-let timer;
+async function exercise(executable) {
+  const observedResult = new Promise((resolve) => { receiveResult = resolve; });
+  const app = spawn(executable, [], {
+    env: { ...process.env, APPIMAGE_EXTRACT_AND_RUN: "1", WEBKIT_DISABLE_COMPOSITING_MODE: "1" },
+    stdio: "inherit",
+  });
+  let timer;
+  try {
+    return await Promise.race([
+      observedResult,
+      new Promise((resolve) => { timer = setTimeout(() => resolve("FAIL: application did not report within 180 seconds"), 180_000); }),
+      new Promise((resolve) => { app.once("error", (error) => resolve(`FAIL: ${error}`)); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    app.kill();
+  }
+}
+
 let fixtureCreated = false;
 try {
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
@@ -129,23 +160,26 @@ try {
     executable = join(installation, "datamorph.exe");
   } else {
     chmodSync(executable, 0o755);
+    for (const format of ["deb", "rpm"]) {
+      const directory = join(scratch, format);
+      const packageFile = join(scratch, assetName(from, target, format));
+      mkdirSync(directory);
+      if (format === "deb") {
+        execFileSync("dpkg-deb", ["-x", packageFile, directory]);
+      } else {
+        execFileSync("bash", ["-o", "pipefail", "-c", 'rpm2cpio "$1" | cpio -idm --quiet', "extract-rpm", packageFile], { cwd: directory });
+      }
+      const manualResult = await exercise(join(directory, "usr/bin/datamorph"));
+      console.log(`${format}: ${manualResult}`);
+      if (!manualResult.startsWith("PASS: manual")) throw new Error(`Manual update failed for ${format}`);
+    }
   }
-  app = spawn(executable, [], {
-    env: { ...process.env, APPIMAGE_EXTRACT_AND_RUN: "1", WEBKIT_DISABLE_COMPOSITING_MODE: "1" },
-    stdio: "inherit",
-  });
-  const result = await Promise.race([
-    observedResult,
-    new Promise((resolve) => { timer = setTimeout(() => resolve("FAIL: restart did not report within 180 seconds"), 180_000); }),
-    new Promise((resolve) => { app.once("error", (error) => resolve(`FAIL: ${error}`)); }),
-  ]);
+  const result = await exercise(executable);
   console.log(result);
   if (!result.startsWith("PASS:") || slowChecks !== 1) {
     throw new Error(`Desktop upgrade failed (${slowChecks} requests for the shared check)`);
   }
 } finally {
-  clearTimeout(timer);
-  app?.kill();
   server.closeAllConnections();
   server.close();
   writeFileSync(mainPath, oldMain);

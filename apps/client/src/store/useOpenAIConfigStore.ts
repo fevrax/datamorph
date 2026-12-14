@@ -1,4 +1,5 @@
 import { isDesktopApp } from "@/platform";
+import { isWorkspaceLocked } from "@/platform/workspaceEditLock";
 import { t } from "@/i18n";
 import { messageError } from "@/i18n/diagnostics";
 import { create } from "zustand";
@@ -141,6 +142,8 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
     devtools(
       (set, get) => {
         const modelRequests = { default: 0, utools: 0, ssooai: 0, custom: 0 };
+        type ConfigEdit = (state: OpenAIConfigStore) => Partial<OpenAIConfig>;
+        const pendingEdits: ConfigEdit[] = [];
         // 辅助函数：获取可序列化状态
         const getSerializableState = () => {
           const state = get();
@@ -169,6 +172,16 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
           pendingWrite = write.catch(() => {});
           return write;
         };
+        const updateAndPersist = (edit: ConfigEdit) => {
+          if (isWorkspaceLocked()) return;
+          // An explicit edit can match a default, such as clearing an API
+          // key before the saved value is readable.
+          if (!configLoaded) pendingEdits.push(edit);
+          set(edit);
+          void persistConfig().catch((error) =>
+            console.error("Failed to save AI settings:", error),
+          );
+        };
 
         return {
           ...defaultOpenAIConfig,
@@ -181,39 +194,20 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
             }
           },
 
-          updateConfig: (config) => {
-            set((state) => ({ ...state, ...config }));
-            // 保存到存储，只保存可序列化的数据
-            persistConfig().catch((err) =>
-              console.error("Failed to save config:", err),
-            );
-          },
+          updateConfig: (config) => updateAndPersist(() => config),
 
-          updateDefaultRouteConfig: (config) => {
-            set((state) => ({
-              ...state,
+          updateDefaultRouteConfig: (config) =>
+            updateAndPersist((state) => ({
               defaultRoute: { ...state.defaultRoute, ...config },
-            }));
-            // 保存到存储，只保存可序列化的数据
-            persistConfig().catch((err) =>
-              console.error("Failed to save default route config:", err),
-            );
-          },
+            })),
 
-          updateUtoolsRouteConfig: (config) => {
-            set((state) => ({
-              ...state,
+          updateUtoolsRouteConfig: (config) =>
+            updateAndPersist((state) => ({
               utoolsRoute: { ...state.utoolsRoute, ...config },
-            }));
-            // 保存到存储，只保存可序列化的数据
-            persistConfig().catch((err) =>
-              console.error("Failed to save utools route config:", err),
-            );
-          },
+            })),
 
-          updateSsooaiRouteConfig: (config) => {
-            set((state) => ({
-              ...state,
+          updateSsooaiRouteConfig: (config) =>
+            updateAndPersist((state) => ({
               ssooaiRoute: { ...state.ssooaiRoute, ...config },
               ...((config.apiKey !== undefined &&
                 config.apiKey !== state.ssooaiRoute.apiKey) ||
@@ -224,16 +218,10 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
                     ssooaiRoute: { ...state.ssooaiRoute, ...config, model: "" },
                   }
                 : {}),
-            }));
-            // 保存到存储，只保存可序列化的数据
-            persistConfig().catch((err) =>
-              console.error("Failed to save SSOOAI route config:", err),
-            );
-          },
+            })),
 
-          updateCustomRouteConfig: (config) => {
-            set((state) => ({
-              ...state,
+          updateCustomRouteConfig: (config) =>
+            updateAndPersist((state) => ({
               customRoute: { ...state.customRoute, ...config },
               ...((config.apiKey !== undefined &&
                 config.apiKey !== state.customRoute.apiKey) ||
@@ -244,28 +232,19 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
                     customRoute: { ...state.customRoute, ...config, model: "" },
                   }
                 : {}),
-            }));
-            // 保存到存储，只保存可序列化的数据
-            persistConfig().catch((err) =>
-              console.error("Failed to save custom route config:", err),
-            );
-          },
+            })),
 
-          updateRouteEnabled: (routeType: AIRouteType, enabled: boolean) => {
-            set((state) => ({
-              ...state,
+          updateRouteEnabled: (routeType: AIRouteType, enabled: boolean) =>
+            updateAndPersist((state) => ({
               routeEnabled: {
                 ...state.routeEnabled,
                 [routeType]: enabled,
               },
-            }));
-            // 保存到存储，只保存可序列化的数据
-            persistConfig().catch((err) =>
-              console.error("Failed to save route enabled state:", err),
-            );
-          },
+            })),
 
           resetConfig: () => {
+            if (isWorkspaceLocked()) return;
+            pendingEdits.length = 0;
             for (const route of Object.keys(modelRequests) as AIRouteType[])
               modelRequests[route]++;
             set(defaultOpenAIConfig);
@@ -275,34 +254,38 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
             if (configLoaded) return Promise.resolve();
             const read = (configHydration ??= (async () => {
               const savedConfig = await storage.getItem(BD_OPENAI_CONFIG_KEY);
-
-              if (savedConfig) {
-                // 只提取我们需要的可序列化字段
-                const serializableConfig = savedConfig as Partial<OpenAIConfig>;
-
-                // 确保只更新有效字段，而不是完全覆盖
-                set((state) => ({
-                  ...state,
-                  routeType:
-                    isDesktopApp && serializableConfig.routeType === "default"
-                      ? "custom"
-                      : serializableConfig.routeType || state.routeType,
-                  defaultRoute:
-                    serializableConfig.defaultRoute || state.defaultRoute,
-                  utoolsRoute:
-                    serializableConfig.utoolsRoute || state.utoolsRoute,
-                  ssooaiRoute:
-                    serializableConfig.ssooaiRoute || state.ssooaiRoute,
-                  customRoute:
-                    serializableConfig.customRoute || state.customRoute,
-                  routeEnabled: {
-                    ...state.routeEnabled,
-                    ...serializableConfig.routeEnabled,
-                    default: true,
-                  },
-                }));
-              }
+              const edits = pendingEdits.splice(0);
               configLoaded = true;
+              if (savedConfig) {
+                const saved = savedConfig as Partial<OpenAIConfig>;
+                set((state) => {
+                  const restored: OpenAIConfigStore = {
+                    ...state,
+                    routeType:
+                      isDesktopApp && saved.routeType === "default"
+                        ? "custom"
+                        : saved.routeType || state.routeType,
+                    defaultRoute: saved.defaultRoute || state.defaultRoute,
+                    utoolsRoute: saved.utoolsRoute || state.utoolsRoute,
+                    ssooaiRoute: saved.ssooaiRoute || state.ssooaiRoute,
+                    customRoute: saved.customRoute || state.customRoute,
+                    routeEnabled: {
+                      ...state.routeEnabled,
+                      ...saved.routeEnabled,
+                      default: true,
+                    },
+                  };
+                  return edits.reduce(
+                    (current, edit) => ({ ...current, ...edit(current) }),
+                    restored,
+                  );
+                });
+              }
+              if (edits.length) {
+                void persistConfig().catch((error) =>
+                  console.error("Failed to save recovered AI settings:", error),
+                );
+              }
             })().finally(() => {
               configHydration = undefined;
             }));
@@ -319,6 +302,7 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
           fetchCustomModels: () => get().fetchModels("custom"),
 
           fetchModels: async (route) => {
+            if (isWorkspaceLocked()) return;
             if (route === "default" && isDesktopApp) {
               throw messageError(
                 "站点 AI 线路不可用，请配置私有API或联系站点管理员",
@@ -335,6 +319,7 @@ export const useOpenAIConfigStore = create<OpenAIConfigStore>()(
             const isCurrent = () => {
               const current = get()[key];
               return (
+                !isWorkspaceLocked() &&
                 requestId === modelRequests[route] &&
                 (!credentials ||
                   ("apiKey" in current &&

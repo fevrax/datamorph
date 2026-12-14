@@ -143,7 +143,6 @@ if (
     const profile = process.env.DESKTOP_UPDATER_TEST_PORT ? "debug" : "release";
     if (argument.endsWith("windows-msvc")) verifyWindowsExecutable(argument, profile);
     for (const [bundle, extension] of Object.entries(bundles[argument])) {
-      if (process.env.DESKTOP_UPDATER_TEST_PORT && ["deb", "rpm"].includes(bundle)) continue;
       const directory = join(
         "apps/desktop/src-tauri/target",
         argument,
@@ -153,7 +152,8 @@ if (
       );
       const matches = readdirSync(directory).filter((name) =>
         name.endsWith(`.${extension}`) &&
-        (!process.env.DESKTOP_UPDATER_TEST_PORT || ["dmg", "macos"].includes(bundle) || name.includes(`_${version}_`)),
+        (!process.env.DESKTOP_UPDATER_TEST_PORT || ["dmg", "macos"].includes(bundle) ||
+          name.includes(bundle === "rpm" ? `-${version}-` : `_${version}_`)),
       );
       if (matches.length !== 1 || !statSync(join(directory, matches[0])).size) {
         throw new Error(`Expected one nonempty .${extension} in ${directory}`);
