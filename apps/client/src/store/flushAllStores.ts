@@ -1,3 +1,4 @@
+import { useOpenAIConfigStore } from "./useOpenAIConfigStore";
 import { flushSettingsStore } from "./useSettingsStore";
 import { flushTabStore, useTabStore } from "./useTabStore";
 
@@ -11,6 +12,9 @@ export async function flushAllStores({
   await useTabStore.getState().syncTabStore();
   await flushTabStore({ throwOnError });
   const workspace = useTabStore.getState();
+  await useOpenAIConfigStore.getState().syncConfig({ throwOnError });
+  const aiConfig = useOpenAIConfigStore.getState();
+  await aiConfig.flushConfig();
   await flushSettingsStore({ throwOnError });
   const latest = useTabStore.getState();
   if (
@@ -19,5 +23,8 @@ export async function flushAllStores({
     latest.nextKey !== workspace.nextKey
   ) {
     throw new Error("Workspace changed while saving settings");
+  }
+  if (useOpenAIConfigStore.getState() !== aiConfig) {
+    throw new Error("AI settings changed while saving settings");
   }
 }

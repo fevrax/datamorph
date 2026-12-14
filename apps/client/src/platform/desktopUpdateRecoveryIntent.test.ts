@@ -4,8 +4,9 @@ import localforage from "localforage";
 import { StorageManager } from "../lib/storage/StorageManager";
 import { storage } from "../lib/indexedDBStore";
 
-test("recovery preserves an explicitly private draft and explicit AI edits before an install", async (t) => {
+test("closing after cancelling an update saves AI edits and keeps a private draft in memory", async (t) => {
   let readable = false;
+  let aiWriteFails = false;
   let workspaceReads = 0;
   const workspaceWrites: string[] = [];
   const savedSettings = {
@@ -49,6 +50,7 @@ test("recovery preserves an explicitly private draft and explicit AI edits befor
     return aiWritten ?? savedAI;
   });
   t.mock.method(storage, "setItem", async (_key: string, value: unknown) => {
+    if (aiWriteFails) throw new Error("AI settings write unavailable");
     aiWritten = value;
     return value;
   });
@@ -85,7 +87,8 @@ test("recovery preserves an explicitly private draft and explicit AI edits befor
       Object.defineProperty(globalThis, "BroadcastChannel", broadcast);
   });
   const { installDesktopUpdate } = await import("./installDesktopUpdate");
-  const { flushAllStores } = await import("../store/flushAllStores");
+  const { registerDesktopLifecycle } = await import("./desktopLifecycle");
+  const { default: toast } = await import("../utils/toast");
   const { useOpenAIConfigStore } = await import(
     "../store/useOpenAIConfigStore"
   );
@@ -103,7 +106,6 @@ test("recovery preserves an explicitly private draft and explicit AI edits befor
   ai.updateCustomRouteConfig({ apiKey: "new-fixture" });
   ai.updateSsooaiRouteConfig({ apiKey: "" });
   ai.updateRouteEnabled("custom", false);
-  await assert.rejects(ai.flushConfig());
   assert.equal(Boolean(aiWritten), false);
   assert.equal(workspaceWrites.length, 0);
 
@@ -116,8 +118,65 @@ test("recovery preserves an explicitly private draft and explicit AI edits befor
       return false;
     },
   );
-  await flushAllStores({ throwOnError: true });
-  await ai.flushConfig();
+  let destroys = 0;
+  let errors = 0;
+  const callbacks: Array<
+    (event: { event: string; id: number }) => Promise<void>
+  > = [];
+  let closeListener: number | undefined;
+  t.mock.method(toast, "error", () => {
+    errors++;
+  });
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: "main" } },
+        transformCallback: (callback: (typeof callbacks)[number]) =>
+          callbacks.push(callback) - 1,
+        invoke: async (
+          command: string,
+          options: { event?: string; handler?: number; label?: string },
+        ) => {
+          if (command === "plugin:event|listen") {
+            assert.equal(options.event, "tauri://close-requested");
+            closeListener = options.handler;
+            return 1;
+          }
+          assert.equal(command, "plugin:window|destroy");
+          assert.equal(options.label, "main");
+          destroys++;
+        },
+      },
+    },
+  });
+  t.after(() => {
+    if (originalWindow)
+      Object.defineProperty(globalThis, "window", originalWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+  });
+  await registerDesktopLifecycle();
+  assert.notEqual(closeListener, undefined);
+  const close = () =>
+    callbacks[closeListener!]({ event: "tauri://close-requested", id: 1 });
+
+  readable = false;
+  await close();
+  assert.equal(
+    destroys,
+    0,
+    "An unread configuration with edits must keep the window open",
+  );
+  assert.equal(Boolean(aiWritten), false);
+  readable = true;
+  aiWriteFails = true;
+  await close();
+  assert.equal(destroys, 0, "An AI write failure must keep the window open");
+  assert.equal(errors, 2);
+  aiWriteFails = false;
+  await close();
+  assert.equal(destroys, 1);
   const next = aiWritten as typeof savedAI;
   assert.deepEqual(
     {

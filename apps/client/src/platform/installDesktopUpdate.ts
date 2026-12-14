@@ -1,7 +1,6 @@
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { t } from "@/i18n";
 import { flushAllStores } from "@/store/flushAllStores";
-import { useOpenAIConfigStore } from "@/store/useOpenAIConfigStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTabStore } from "@/store/useTabStore";
 import { desktopUpdater } from "./desktopUpdater";
@@ -72,7 +71,6 @@ export async function installDesktopUpdate(
           (!allowDiscard || workspace.tabs !== initialTabs))
       )
         throw new Error("Workspace needs attention");
-      await useOpenAIConfigStore.getState().flushConfig();
       await flushAllStores({ throwOnError: true });
       if (
         !useSettingsStore.getState().persistentDataEnabled &&

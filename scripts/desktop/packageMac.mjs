@@ -53,8 +53,18 @@ try {
   // The updater strips the leading app directory from every entry. macOS tar
   // otherwise emits a top-level AppleDouble sidecar that cannot be installed.
   run("tar", ["--disable-copyfile", "-czf", archive, "-C", staging, appName]);
-  const entries = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).trim().split("\n");
-  if (!entries.length || entries.some((entry) => !entry.startsWith(`${appName}/`))) {
+  // Read the raw member names without macOS tar's AppleDouble processing.
+  const listMembers = [
+    "import sys, tarfile",
+    "with tarfile.open(sys.argv[1], 'r:gz') as archive:",
+    "    for member in archive:",
+    "        print(member.name)",
+  ].join("\n");
+  const entries = execFileSync(python, ["-c", listMembers, archive], { encoding: "utf8" }).trim().split("\n");
+  if (!entries.includes(`${appName}/Contents/MacOS/datamorph`) || entries.some((entry) =>
+    (entry !== appName && !entry.startsWith(`${appName}/`)) ||
+    entry.split("/").some((part) => part.startsWith("._")),
+  )) {
     throw new Error("The updater archive must contain only the signed application tree");
   }
   const image = join(staging, "Datamorph.dmg");

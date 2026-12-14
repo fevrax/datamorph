@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { desktopUpdater } from "@/platform/desktopUpdater";
 import { installDesktopUpdate, saveBeforeUpdate } from "@/platform/installDesktopUpdate";
 import { isWorkspaceLocked } from "@/platform/workspaceEditLock";
+import { t } from "@/i18n";
 import { useOpenAIConfigStore } from "@/store/useOpenAIConfigStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { useTabStore } from "@/store/useTabStore";
@@ -58,7 +59,7 @@ async function verifyManualPackage() {
   expect(useUpdateStore.getState().stage === "available", "The manual package started a native update");
   window.location.hash = "/settings?section=about";
   await waitFor(() => Array.from(document.querySelectorAll<HTMLAnchorElement>("a")).some(
-    (link) => link.href === releaseUrl("92.0.1"),
+    (link) => link.textContent?.trim() === t("手动下载安装包") && link.href === releaseUrl("92.0.1"),
   ), "About did not show the manual download link");
   await report("result", "PASS: manual update mode found the stable release and linked to the installer");
   await getCurrentWindow().destroy();
