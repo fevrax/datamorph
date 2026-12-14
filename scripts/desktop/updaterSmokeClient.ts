@@ -66,16 +66,17 @@ async function verifyManualPackage() {
 
 async function verifyLinuxMonacoShortcuts() {
   const tabs = useTabStore.getState();
-  const key = tabs.addTab(`shortcut-${tabName}`, "keyboard fixture");
+  const sample = "keyboard_fixture";
+  const key = tabs.addTab(`shortcut-${tabName}`, sample);
   const content = () => useTabStore.getState().getTabByKey(key)?.content;
   const input = () => document.querySelector<HTMLTextAreaElement>(".monaco-editor textarea.inputarea");
-  await waitFor(() => Boolean(input()) && Boolean(document.querySelector(".monaco-editor .view-lines")?.textContent?.includes("keyboard fixture")),
+  await waitFor(() => Boolean(input()) && Boolean(document.querySelector(".monaco-editor .view-lines")?.textContent?.includes(sample)),
     "Monaco textbox did not mount");
   input()?.focus();
   await report("keys", "copy-paste");
-  await waitFor(() => content() === "keyboard fixturekeyboard fixture", "Native select all, copy and paste did not reach Monaco");
+  await waitFor(() => content() === sample.repeat(2), "Native select all, copy and paste did not reach Monaco");
   await report("keys", "undo");
-  await waitFor(() => content() === "keyboard fixture", "Native undo did not reach Monaco");
+  await waitFor(() => content() === sample, "Native undo did not reach Monaco");
   await report("keys", "settings");
   await waitFor(() => window.location.hash.startsWith("#/settings"), "The native Settings accelerator did not navigate");
   await report("phase", "PASS: X11 keyboard events exercised Monaco select all, copy, paste and undo, and the native Settings accelerator");

@@ -160,6 +160,13 @@ try {
     executable = join(installation, "datamorph.exe");
   } else {
     chmodSync(executable, 0o755);
+  }
+  const result = await exercise(executable);
+  console.log(result);
+  if (!result.startsWith("PASS:") || slowChecks !== 1) {
+    throw new Error(`Desktop upgrade failed (${slowChecks} requests for the shared check)`);
+  }
+  if (process.platform === "linux") {
     for (const format of ["deb", "rpm"]) {
       const directory = join(scratch, format);
       const packageFile = join(scratch, assetName(from, target, format));
@@ -167,17 +174,12 @@ try {
       if (format === "deb") {
         execFileSync("dpkg-deb", ["-x", packageFile, directory]);
       } else {
-        execFileSync("bash", ["-o", "pipefail", "-c", 'rpm2cpio "$1" | cpio -idm --quiet', "extract-rpm", packageFile], { cwd: directory });
+        execFileSync("bsdtar", ["--no-same-owner", "-xf", packageFile, "-C", directory], { stdio: "inherit" });
       }
       const manualResult = await exercise(join(directory, "usr/bin/datamorph"));
       console.log(`${format}: ${manualResult}`);
       if (!manualResult.startsWith("PASS: manual")) throw new Error(`Manual update failed for ${format}`);
     }
-  }
-  const result = await exercise(executable);
-  console.log(result);
-  if (!result.startsWith("PASS:") || slowChecks !== 1) {
-    throw new Error(`Desktop upgrade failed (${slowChecks} requests for the shared check)`);
   }
 } finally {
   server.closeAllConnections();
