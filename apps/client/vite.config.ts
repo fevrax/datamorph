@@ -32,6 +32,7 @@ const configForTarget = ({ command }: ConfigEnv, target: string) => ({
       "vanilla-jsoneditor-cn",
       "quicktype-core",
       "jsonrepair",
+      "jsonc-parser",
       "jsonpath-rfc9535",
       "js-yaml",
       "@iarna/toml",

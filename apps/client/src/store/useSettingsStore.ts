@@ -54,6 +54,7 @@ export interface SettingsState {
   summaryDecoderEnabled: boolean;
   // 编辑器默认设置
   defaultIndentSize: number;
+  formatOnFirstPaste: boolean;
   // 快捷键设置
   newTabShortcut: string;
   closeTabShortcut: string;
@@ -77,6 +78,7 @@ export interface SettingsState {
   setSummaryDecoderEnabled: (value: boolean) => void;
   setUrlDecoderEnabled: (value: boolean) => void;
   setDefaultIndentSize: (value: number) => void;
+  setFormatOnFirstPaste: (value: boolean) => void;
   setNewTabShortcut: (value: string) => void;
   setCloseTabShortcut: (value: string) => void;
   setPersistentDataEnabled: (value: boolean) => void;
@@ -128,6 +130,7 @@ export const useSettingsStore = create<SettingsState>()(
         colorDecoderEnabled: true,
         summaryDecoderEnabled: true,
         defaultIndentSize: 4,
+        formatOnFirstPaste: true,
         newTabShortcut: "Ctrl+Shift+T",
         closeTabShortcut: "Ctrl+Shift+W",
         persistentDataEnabled: true,
@@ -159,6 +162,8 @@ export const useSettingsStore = create<SettingsState>()(
           set({ urlDecoderEnabled: value }),
         setDefaultIndentSize: (value: number) =>
           set({ defaultIndentSize: value }),
+        setFormatOnFirstPaste: (value: boolean) =>
+          set({ formatOnFirstPaste: value }),
         setNewTabShortcut: (value: string) => set({ newTabShortcut: value }),
         setCloseTabShortcut: (value: string) =>
           set({ closeTabShortcut: value }),
@@ -237,6 +242,7 @@ const getPersistedSettings = (settings: SettingsState) => ({
   colorDecoderEnabled: settings.colorDecoderEnabled,
   summaryDecoderEnabled: settings.summaryDecoderEnabled,
   defaultIndentSize: settings.defaultIndentSize,
+  formatOnFirstPaste: settings.formatOnFirstPaste,
   newTabShortcut: settings.newTabShortcut,
   closeTabShortcut: settings.closeTabShortcut,
   persistentDataEnabled: settings.persistentDataEnabled,
