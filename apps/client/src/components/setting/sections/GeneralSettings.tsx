@@ -111,7 +111,6 @@ export function GeneralSettings() {
       summaryDecoderEnabled: true,
       persistentDataEnabled: true,
       fontSize: "medium",
-      monacoEditorCDN: "local",
       chatStyle: "bubble",
       timestampDecoderEnabled: true,
       timestampTimeZone: "local",

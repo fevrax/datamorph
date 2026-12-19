@@ -1,50 +1,27 @@
+import "../localMonacoWorkers";
 import * as monaco from "monaco-editor";
 import { registerFormatProviders } from "../formatDocument";
-import { loader } from "@monaco-editor/react";
 import { dataLanguageDefinitions } from "../dataLanguageDefinitions";
 import { DATA_FORMATS } from "@/utils/dataFormats";
-import "monaco-editor/esm/vs/basic-languages/yaml/yaml.contribution";
-import "monaco-editor/esm/vs/basic-languages/xml/xml.contribution";
-import "monaco-editor/esm/vs/basic-languages/ini/ini.contribution";
 import { registerDecoderProviders } from "./decoderEngine";
 import { registerEditorTheme } from "../editorTheme";
-let isInitialized = false;
 let baseProviderRegistered = false;
+let initPromise: Promise<typeof monaco> | null = null;
 
-// 初始化 Promise，保证全局只执行一次
-let initPromise: Promise<void> | null = null;
-
-/**
- * 初始化Monaco编辑器全局配置
- *
- * 幂等操作：多次调用只会执行一次初始化。
- * @returns 初始化后的Monaco实例
- */
-export const initMonacoGlobally = async () => {
-  if (isInitialized) return monaco;
-
-  if (!initPromise) {
-    initPromise = (async () => {
-      console.log("Initializing Monaco editor globally");
-
-      // 配置Monaco加载器
-      loader.config({ monaco });
-
-      // 初始化Monaco实例
-      const monacoInstance = await loader.init();
-      registerEditorTheme(monacoInstance);
+/** 所有编辑器共享打包的 Monaco，不使用 AMD loader 或 CDN。 */
+export const initMonacoGlobally = () => {
+  return (initPromise ??= Promise.resolve()
+    .then(() => {
+      registerEditorTheme(monaco);
 
       for (const { id, highlighter } of DATA_FORMATS) {
         if (highlighter === "builtin") continue;
         const definition = dataLanguageDefinitions[highlighter];
-        if (
-          !monacoInstance.languages
-            .getLanguages()
-            .some((lang) => lang.id === id)
-        )
-          monacoInstance.languages.register({ id });
-        monacoInstance.languages.setMonarchTokensProvider(id, definition);
-        monacoInstance.languages.setLanguageConfiguration(id, {
+        if (!monaco.languages.getLanguages().some((lang) => lang.id === id)) {
+          monaco.languages.register({ id });
+        }
+        monaco.languages.setMonarchTokensProvider(id, definition);
+        monaco.languages.setLanguageConfiguration(id, {
           brackets: [
             ["{", "}"],
             ["[", "]"],
@@ -58,12 +35,12 @@ export const initMonacoGlobally = async () => {
       }
 
       registerFormatProviders();
-      isInitialized = true;
-    })();
-  }
-
-  await initPromise;
-  return monaco;
+      return monaco;
+    })
+    .catch((error) => {
+      initPromise = null;
+      throw error;
+    }));
 };
 
 /**

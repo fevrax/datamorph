@@ -1,3 +1,5 @@
+import { monacoInputOptions } from "@/components/monacoEditor/monacoInputOptions";
+import "@/components/monacoEditor/localMonacoWorkers";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
 import { useEffect, useRef } from "react";
@@ -20,6 +22,7 @@ export function DiffPreview({
     const left = monaco.editor.createModel(original, "json"),
       right = monaco.editor.createModel(modified, "json");
     const diff = monaco.editor.createDiffEditor(host.current, {
+      ...monacoInputOptions,
       automaticLayout: true,
       readOnly: true,
       originalEditable: false,

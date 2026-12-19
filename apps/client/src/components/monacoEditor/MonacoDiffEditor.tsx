@@ -1,3 +1,4 @@
+import { monacoInputOptions } from "@/components/monacoEditor/monacoInputOptions";
 import { errorText } from "@/i18n/diagnostics";
 import { t } from "@/i18n";
 import { isWorkspaceLocked } from "@/platform/workspaceEditLock";
@@ -354,6 +355,7 @@ export default function MonacoDiffEditor({
     void initMonacoGlobally().then(() => {
       if (disposed || !host.current) return;
       instance = monaco.editor.createDiffEditor(host.current, {
+        ...monacoInputOptions,
         automaticLayout: true,
         theme,
         fontSize,

@@ -20,9 +20,6 @@ export type ChatStyle = "bubble" | "document";
 // 定义字体大小类型
 export type FontSize = "small" | "medium" | "large";
 
-// 定义 Monaco 编辑器 CDN 类型
-export type MonacoEditorCDN = "local" | "cdn";
-
 // 全局设置状态接口
 export interface SettingsState {
   locale?: Locale;
@@ -36,8 +33,6 @@ export interface SettingsState {
   setInterfaceLocale: (locale: Locale) => Promise<void>;
   // 侧边栏展开状态
   expandSidebar: boolean;
-  // Monaco 编辑器 CDN 配置
-  monacoEditorCDN: MonacoEditorCDN;
   // 聊天窗口样式
   chatStyle: ChatStyle;
   // 字体大小设置
@@ -65,7 +60,6 @@ export interface SettingsState {
 
   // Actions
   setExpandSidebar: (value: boolean) => void;
-  setMonacoEditorCDN: (value: MonacoEditorCDN) => void;
   setChatStyle: (value: ChatStyle) => void;
   setFontSize: (value: FontSize) => void;
   setTimestampDecoderEnabled: (value: boolean) => void;
@@ -117,7 +111,6 @@ export const useSettingsStore = create<SettingsState>()(
         },
         // 初始状态
         expandSidebar: true,
-        monacoEditorCDN: "local",
         chatStyle: "bubble",
         fontSize: "medium",
         timestampDecoderEnabled: true,
@@ -138,8 +131,6 @@ export const useSettingsStore = create<SettingsState>()(
 
         // Actions 实现
         setExpandSidebar: (value: boolean) => set({ expandSidebar: value }),
-        setMonacoEditorCDN: (value: MonacoEditorCDN) =>
-          set({ monacoEditorCDN: value }),
         setChatStyle: (value: ChatStyle) => set({ chatStyle: value }),
         setFontSize: (value: FontSize) => set({ fontSize: value }),
         setTimestampDecoderEnabled: (value: boolean) =>
@@ -179,8 +170,11 @@ export const useSettingsStore = create<SettingsState>()(
         syncSettingsStore: () => {
           if (settingsLoaded) return Promise.resolve();
           return (settingsHydration ??= (async () => {
-            const settings =
-              await storageManager.get<SettingsState>(DB_SETTINGS);
+            const settings = await storageManager.get<
+              SettingsState & { monacoEditorCDN?: unknown }
+            >(DB_SETTINGS);
+            // 旧版的加载方式不再参与启动；保存时也不再写入。
+            if (settings) delete settings.monacoEditorCDN;
             const edits = pendingSettingsEdits;
             pendingSettingsEdits = {};
             settingsLoaded = true;
@@ -229,7 +223,6 @@ const getPersistedSettings = (settings: SettingsState) => ({
   desktopUpdateReminder: settings.desktopUpdateReminder,
   desktopUpdateCheckedAt: settings.desktopUpdateCheckedAt,
   expandSidebar: settings.expandSidebar,
-  monacoEditorCDN: settings.monacoEditorCDN,
   chatStyle: settings.chatStyle,
   fontSize: settings.fontSize,
   timestampDecoderEnabled: settings.timestampDecoderEnabled,
