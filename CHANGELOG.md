@@ -1,3 +1,10 @@
+## [2.21.1](https://github.com/fevrax/datamorph/compare/v2.21.0...v2.21.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **editor:** 升级 Monaco 0.58.0 并移除 CDN 加载 ([#76](https://github.com/fevrax/datamorph/issues/76)) ([e29958f](https://github.com/fevrax/datamorph/commit/e29958fd3fe4578fb59b53a861738d39d6ba4543))
+
 # [2.21.0](https://github.com/fevrax/datamorph/compare/v2.20.0...v2.21.0) (2026-12-19)
 
 
