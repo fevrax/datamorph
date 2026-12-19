@@ -16,8 +16,6 @@ test('all workflow YAML files parse cleanly and Share E2E workflow is removed', 
   assert.deepEqual(files, [
     'client.yaml',
     'contract.yaml',
-    'desktop-pr.yaml',
-    'desktop-target.yaml',
     'desktop.yaml',
     'docker.yaml',
     'release.yaml',
@@ -30,73 +28,33 @@ test('all workflow YAML files parse cleanly and Share E2E workflow is removed', 
   }
 });
 
-test('desktop PRs build exactly two release targets, without scheduling upgrade/restore or passing release secrets', () => {
-  const pr = readWorkflow('desktop-pr.yaml');
-  const full = readWorkflow('desktop.yaml');
-  const target = readWorkflow('desktop-target.yaml');
-  assert.deepEqual(Object.keys(pr.on), ['pull_request']);
-  assert.deepEqual(pr.on.pull_request.branches, ['main']);
-  assert.deepEqual(Object.keys(pr.jobs), ['package']);
-  assert.deepEqual(pr.jobs.package.strategy.matrix.include, [
-    { runner: 'macos-15-intel', target: 'aarch64-apple-darwin' },
-    { runner: 'windows-2022', target: 'x86_64-pc-windows-msvc' },
-  ]);
-  for (const row of pr.jobs.package.strategy.matrix.include) {
-    assert.deepEqual(full.jobs.package.strategy.matrix.include.find((x) => x.target === row.target), row);
-  }
-  for (const workflow of [pr, full]) {
-    assert.equal(workflow.jobs.package.uses, './.github/workflows/desktop-target.yaml');
-    assert.equal(workflow.jobs.package.with.runner, '${{ matrix.runner }}');
-    assert.equal(workflow.jobs.package.with.target, '${{ matrix.target }}');
-    assert.equal(workflow.permissions.contents, 'read');
-  }
-  assert.equal(pr.jobs.package.secrets, undefined);
-  assert.equal(pr.jobs.package.with.version, undefined);
-  assert.equal(pr.concurrency['cancel-in-progress'], true);
-  assert.match(pr.concurrency.group, /pull_request.number/);
-  for (const path of ['apps/desktop/**', 'apps/client/**', 'packages/**', 'package.json',
-    'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', 'scripts/desktop/**',
-    '.github/workflows/desktop-target.yaml', '.github/workflows/desktop-pr.yaml']) {
-    assert.ok(pr.on.pull_request.paths.includes(path), path);
-  }
-  assert.deepEqual(Object.keys(target.on), ['workflow_call']);
-  assert.equal(target.permissions.contents, 'read');
-  assert.equal(target.jobs.build['runs-on'], '${{ inputs.runner }}');
-  assert.equal(target.jobs.build.env.DESKTOP_TARGET, '${{ inputs.target }}');
-  assert.equal(target.on.workflow_call.secrets.TAURI_SIGNING_PRIVATE_KEY.required, false);
-  const steps = target.jobs.build.steps;
-  const isolated = steps.find((step) => step.name === 'Sign and verify isolated update');
-  assert.equal(isolated.if, "inputs.version == ''");
-  assert.ok(!JSON.stringify(isolated).includes('secrets.'));
+test('desktop installers and upgrade checks are available outside regular PR runs', () => {
+  const desktop = readWorkflow('desktop.yaml');
+  assert.deepEqual(Object.keys(desktop.on).sort(), ['workflow_call', 'workflow_dispatch']);
+  assert.equal(desktop.on.push, undefined);
+  assert.ok(desktop.on.workflow_call);
+  assert.ok('workflow_dispatch' in desktop.on);
+  assert.equal(desktop.permissions.contents, 'read');
+  assert.equal(desktop.concurrency['cancel-in-progress'], false);
+  assert.equal(desktop.jobs['upgrade-smoke'].strategy.matrix.include.length, 3);
+  const steps = desktop.jobs.package.steps;
+  const test = steps.find((step) => step.name === 'Sign and verify isolated update');
   const production = steps.find((step) => step.name === 'Sign and verify release update');
+  assert.equal(test.if, "inputs.version == ''");
+  assert.ok(!JSON.stringify(test).includes('secrets.'));
   assert.equal(production.if, "inputs.version != ''");
   assert.match(production.env.TAURI_SIGNING_PRIVATE_KEY, /secrets\.TAURI_SIGNING_PRIVATE_KEY/);
 });
 
-test('Client builds web and uTools while native packaging builds the desktop frontend', () => {
-  const clientSteps = readWorkflow('client.yaml').jobs.client.steps;
-  const clientCommands = clientSteps.map((step) => step.run ?? '').join('\n');
-  assert.match(clientCommands, /pnpm -r build/);
-  assert.match(clientCommands, /pnpm build:utools/);
-  assert.match(clientCommands, /dist\/manifest\.webmanifest/);
-  assert.match(clientCommands, /cmp apps\/client\/dist-utools\/plugin\.json/);
-  assert.doesNotMatch(clientCommands, /desktopBuild\.mjs|build:desktop|dist-desktop/);
-
-  const desktopConfig = JSON.parse(readFileSync(`${root}apps/desktop/src-tauri/tauri.conf.json`, 'utf8'));
-  assert.equal(desktopConfig.build.beforeBuildCommand, 'pnpm build:desktop');
-  assert.equal(readWorkflow('desktop-pr.yaml').jobs.package.uses, './.github/workflows/desktop-target.yaml');
-});
-
-test('full desktop validation remains available manually, with native upgrade/restore checks', () => {
-  const full = readWorkflow('desktop.yaml');
-  assert.deepEqual(Object.keys(full.on).sort(), ['workflow_call', 'workflow_dispatch']);
-  assert.equal(full.jobs['upgrade-smoke'].if, "inputs.version == ''");
-  assert.deepEqual(full.jobs['upgrade-smoke'].strategy.matrix.include.map((row) => row.target).sort(), [
-    'x86_64-apple-darwin', 'x86_64-pc-windows-msvc', 'x86_64-unknown-linux-gnu',
-  ]);
-  assert.equal(full.jobs.package.with.version, '${{ inputs.version }}');
-  assert.equal(full.jobs.package.with.sha, '${{ inputs.sha || github.sha }}');
-  assert.equal(full.jobs.package.secrets.TAURI_SIGNING_PRIVATE_KEY, '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}');
+test('Client builds and checks desktop frontend without packaging native installers', () => {
+  const client = readWorkflow('client.yaml');
+  assert.ok(client.on.pull_request.paths.includes('apps/desktop/**'));
+  const commands = client.jobs.client.steps.map((step) => step.run ?? '').join('\n');
+  assert.match(commands, /pnpm -r build/);
+  assert.match(commands, /desktopBuild\.mjs build/);
+  assert.match(commands, /pnpm build:utools/);
+  assert.match(commands, /test -s apps\/client\/dist-desktop\/index\.html/);
+  assert.doesNotMatch(commands, /tauri build|package:mac/);
 });
 
 test('CI workflows avoid feature-branch push double runs and enforce paths, concurrency, and read permissions', () => {
