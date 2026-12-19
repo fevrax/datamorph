@@ -25,6 +25,8 @@
 
 **识别与编辑**支持 JSON、JSONC、JSON5、YAML、TOML、XML、CSV、TSV、INI、NDJSON、HTML、CSS、SCSS、LESS、SQL、JavaScript、TypeScript、Markdown、Protobuf 和普通文本。
 
+**首次粘贴自动格式化**默认开启：在编辑视图中，将完整 JSON 粘贴到空文档会按当前缩进设置排版。已有内容中的粘贴和无效 JSON 均保留原样；可在「设置 → 通用设置 → 编辑器」中关闭。
+
 **一键格式化**支持 JSON、JSONC、JSON5、YAML、HTML、CSS、SCSS、LESS、标准 SQL、JavaScript、TypeScript、Markdown 和 Protobuf，可在编辑及对比视图中使用。
 
 ## 工具箱

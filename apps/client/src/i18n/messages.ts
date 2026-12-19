@@ -669,6 +669,9 @@ export const messages = {
   展开侧边栏: "Expand sidebar",
   编辑器: "Editor",
   "新标签页 JSON 的缩进空格数": "Number of spaces to indent JSON in new tabs",
+  首次粘贴自动格式化: "Auto-format on first paste",
+  "将完整 JSON 粘贴到空文档时自动缩进；已有内容不受影响。":
+    "Indent valid JSON pasted into an empty document. Pasting into existing content is unchanged.",
   默认缩进大小: "Default indentation",
   调整默认缩进大小: "Adjust default indentation",
   数据: "Data",

@@ -50,6 +50,8 @@ export function GeneralSettings() {
     setShareSite,
     expandSidebar,
     defaultIndentSize,
+    formatOnFirstPaste,
+    setFormatOnFirstPaste,
     persistentDataEnabled,
     setExpandSidebar,
     setPersistentDataEnabled,
@@ -117,6 +119,7 @@ export function GeneralSettings() {
       unicodeDecoderEnabled: true,
       urlDecoderEnabled: true,
       defaultIndentSize: 4,
+      formatOnFirstPaste: true,
       newTabShortcut: "Ctrl+Shift+T",
       closeTabShortcut: "Ctrl+Shift+W",
       aiAutoTabNamingEnabled: false,
@@ -198,6 +201,21 @@ export function GeneralSettings() {
 
       <GroupLabel>{t("编辑器")}</GroupLabel>
       <SectionCard>
+        <SettingRow
+          title={t("首次粘贴自动格式化")}
+          description={t(
+            "将完整 JSON 粘贴到空文档时自动缩进；已有内容不受影响。",
+          )}
+          icon="lucide:clipboard"
+        >
+          <ControlSlot>
+            <Switch
+              aria-label={t("首次粘贴自动格式化")}
+              isSelected={formatOnFirstPaste}
+              onValueChange={setFormatOnFirstPaste}
+            />
+          </ControlSlot>
+        </SettingRow>
         <SettingRow
           description={t("新标签页 JSON 的缩进空格数")}
           icon="fluent:text-indent-increase-16-filled"

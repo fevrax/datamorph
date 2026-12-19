@@ -66,6 +66,7 @@ import {
 } from "./decorations/decoderEngine";
 import { ToolContext } from "@/components/workspace/ToolContext";
 import { useTabStore } from "@/store/useTabStore";
+import { useSettingsStore } from "@/store/useSettingsStore";
 import { runJsonTask, cancelJsonTask } from "@/workers/client";
 import type { JsonTask } from "@/workers/jsonTasks";
 import { type JsonErrorInfo } from "@/utils/json";
@@ -504,8 +505,15 @@ export default function MonacoDataEditor({
             updateDecoder(kind as keyof typeof decoders, ed, { enabled });
         }, 120);
       };
+      // onDidPaste fires after the edit. Remember whether this version was
+      // inserted into an empty document; replacing a selection is not a first paste.
+      let insertedIntoEmptyVersion: number | undefined;
       subscriptions.push(
         ed.onDidChangeModelContent((event) => {
+          insertedIntoEmptyVersion =
+            !event.isFlush && modelText.current === ""
+              ? event.versionId
+              : undefined;
           modelText.current = event.isFlush
             ? ed!.getValue()
             : applyTextChanges(modelText.current, event.changes);
@@ -517,6 +525,38 @@ export default function MonacoDataEditor({
             model.getValueLength() > 1_000_000 ? 1000 : 400,
           );
           decorate();
+        }),
+        ed.onDidPaste(() => {
+          const version = model.getVersionId();
+          if (
+            !documentId ||
+            insertedIntoEmptyVersion !== version ||
+            model.getLanguageId() !== "json" ||
+            !useSettingsStore.getState().formatOnFirstPaste
+          )
+            return;
+          insertedIntoEmptyVersion = undefined;
+          const options = indentation.resolve(model);
+          void runJsonTask(modelKey + ":firstPaste", {
+            action: "format-first-paste",
+            content: modelText.current,
+            indent: options.tabSize,
+            insertSpaces: options.insertSpaces,
+          })
+            .then(({ content }) => {
+              if (
+                content !== undefined &&
+                !disposed &&
+                editor.current?.getModel() === model &&
+                model.getVersionId() === version &&
+                model.getLanguageId() === "json" &&
+                useSettingsStore.getState().formatOnFirstPaste
+              )
+                apply(content);
+            })
+            .catch(() => {
+              // Best effort: the original paste remains in the editor.
+            });
         }),
         ed.onDidChangeCursorSelection(stats),
         ed.onDidScrollChange(decorate),
@@ -544,7 +584,7 @@ export default function MonacoDataEditor({
       clearTimeout(decorationTimer);
       subscriptions.forEach((s) => s.dispose());
       window.removeEventListener("datamorph:reveal", reveal);
-      ["validation", "action", "query"].forEach((scope) =>
+      ["validation", "action", "query", "firstPaste"].forEach((scope) =>
         cancelJsonTask(modelKey + ":" + scope),
       );
       if (ed) {

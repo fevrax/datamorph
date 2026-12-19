@@ -104,7 +104,9 @@ async function edit(action: string) {
       );
     } else if (action === "paste") {
       const text = await readClipboardText();
-      if (!isWorkspaceLocked()) current.trigger("menu", "paste", { text });
+      // Monaco only emits onDidPaste for the keyboard source. A native menu
+      // paste is the same user action and should honor the editor preference.
+      if (!isWorkspaceLocked()) current.trigger("keyboard", "paste", { text });
     } else {
       const model = current.getModel();
       const selections = current.getSelections();

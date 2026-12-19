@@ -3,6 +3,7 @@ import type { TaskResult } from "./client";
 import { parseDataFormat } from "@/utils/dataFormatConverter";
 import { supportsJsonOperations } from "../utils/dataFormats";
 import { jsonrepair } from "jsonrepair";
+import { format as jsonFormattingEdits } from "jsonc-parser";
 import { queryJsonPath } from "@/utils/jsonPath";
 import {
   parseJson,
@@ -17,6 +18,7 @@ export type JsonTask =
   | "parse"
   | "validate"
   | "format"
+  | "format-first-paste"
   | "compress"
   | "sort"
   | "repair"
@@ -40,6 +42,30 @@ export function executeJsonTask(input: JsonTaskInput): TaskResult {
     throw messageError("{0} 暂不支持 JSON 专用操作，请使用数据格式转换工具", {
       0: language.toUpperCase(),
     });
+  if (action === "format-first-paste") {
+    // Validate strictly, but never reserialize the parsed value: duplicates,
+    // number spellings, escaped strings and key order belong to the user.
+    try {
+      JSON.parse(content);
+    } catch {
+      return {};
+    }
+    const edits = jsonFormattingEdits(content, undefined, {
+      tabSize: indent,
+      insertSpaces: input.insertSpaces !== false,
+    });
+    if (!edits.length) return {};
+    // The formatter emits whitespace edits in document order. Join once so a
+    // large, minified paste doesn't repeatedly copy the entire document.
+    const pieces: string[] = [];
+    let offset = 0;
+    for (const edit of edits) {
+      pieces.push(content.slice(offset, edit.offset), edit.content);
+      offset = edit.offset + edit.length;
+    }
+    pieces.push(content.slice(offset));
+    return { content: pieces.join("") };
+  }
   if (action === "parse") return { data: parseJson(content) };
   if (action === "validate") {
     if (!content.trim() || !["json", "json5"].includes(language)) return {};
