@@ -1,3 +1,10 @@
+# [2.21.0](https://github.com/fevrax/datamorph/compare/v2.20.0...v2.21.0) (2026-12-19)
+
+
+### Features
+
+* **editor:** 首次粘贴 JSON 时自动格式化 ([#73](https://github.com/fevrax/datamorph/issues/73)) ([8a8c9df](https://github.com/fevrax/datamorph/commit/8a8c9df12e20d8a32b0c08cc3b1bf5636f46c792)), closes [#72](https://github.com/fevrax/datamorph/issues/72)
+
 # [2.20.0](https://github.com/fevrax/datamorph/compare/v2.19.0...v2.20.0) (2026-12-14)
 
 
