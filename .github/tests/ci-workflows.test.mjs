@@ -73,6 +73,20 @@ test('desktop PRs build exactly two release targets, without scheduling upgrade/
   assert.match(production.env.TAURI_SIGNING_PRIVATE_KEY, /secrets\.TAURI_SIGNING_PRIVATE_KEY/);
 });
 
+test('Client builds web and uTools while native packaging builds the desktop frontend', () => {
+  const clientSteps = readWorkflow('client.yaml').jobs.client.steps;
+  const clientCommands = clientSteps.map((step) => step.run ?? '').join('\n');
+  assert.match(clientCommands, /pnpm -r build/);
+  assert.match(clientCommands, /pnpm build:utools/);
+  assert.match(clientCommands, /dist\/manifest\.webmanifest/);
+  assert.match(clientCommands, /cmp apps\/client\/dist-utools\/plugin\.json/);
+  assert.doesNotMatch(clientCommands, /desktopBuild\.mjs|build:desktop|dist-desktop/);
+
+  const desktopConfig = JSON.parse(readFileSync(`${root}apps/desktop/src-tauri/tauri.conf.json`, 'utf8'));
+  assert.equal(desktopConfig.build.beforeBuildCommand, 'pnpm build:desktop');
+  assert.equal(readWorkflow('desktop-pr.yaml').jobs.package.uses, './.github/workflows/desktop-target.yaml');
+});
+
 test('full desktop validation remains available manually, with native upgrade/restore checks', () => {
   const full = readWorkflow('desktop.yaml');
   assert.deepEqual(Object.keys(full.on).sort(), ['workflow_call', 'workflow_dispatch']);

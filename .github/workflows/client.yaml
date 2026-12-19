@@ -59,12 +59,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck && pnpm lint && pnpm test:regressions
-      - run: pnpm -r build && pnpm --filter @datamorph/client exec node ../../scripts/desktop/desktopBuild.mjs build && pnpm build:utools
+      - name: Build web and uTools
+        run: pnpm -r build && pnpm build:utools
       - run: |
           if rg -il '__TAURI|@tauri-apps|plugin:clipboard-manager|plugin:http' apps/client/dist; then
             exit 1
           fi
           test -s apps/client/dist/manifest.webmanifest
-          test -s apps/client/dist-desktop/index.html
           cmp apps/client/dist-utools/plugin.json apps/utools/plugin.json
           cmp apps/client/dist-utools/preload.js apps/utools/preload.js
