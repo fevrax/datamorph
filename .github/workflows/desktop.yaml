@@ -2,14 +2,6 @@ name: Desktop packages
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'apps/desktop/**'
-      - 'apps/client/**'
-      - 'scripts/desktop/**'
-      - '.github/workflows/desktop.yaml'
-      - '.github/workflows/release.yaml'
   workflow_call:
     inputs:
       sha:
@@ -28,8 +20,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: desktop-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   package:

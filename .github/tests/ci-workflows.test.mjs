@@ -28,14 +28,14 @@ test('all workflow YAML files parse cleanly and Share E2E workflow is removed', 
   }
 });
 
-test('desktop pull requests use isolated keys and run packaged upgrade checks', () => {
+test('desktop installers and upgrade checks are available outside regular PR runs', () => {
   const desktop = readWorkflow('desktop.yaml');
-  assert.deepEqual(desktop.on.pull_request.branches, ['main']);
+  assert.deepEqual(Object.keys(desktop.on).sort(), ['workflow_call', 'workflow_dispatch']);
   assert.equal(desktop.on.push, undefined);
   assert.ok(desktop.on.workflow_call);
   assert.ok('workflow_dispatch' in desktop.on);
   assert.equal(desktop.permissions.contents, 'read');
-  assert.equal(desktop.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
+  assert.equal(desktop.concurrency['cancel-in-progress'], false);
   assert.equal(desktop.jobs['upgrade-smoke'].strategy.matrix.include.length, 3);
   const steps = desktop.jobs.package.steps;
   const test = steps.find((step) => step.name === 'Sign and verify isolated update');
@@ -44,6 +44,17 @@ test('desktop pull requests use isolated keys and run packaged upgrade checks', 
   assert.ok(!JSON.stringify(test).includes('secrets.'));
   assert.equal(production.if, "inputs.version != ''");
   assert.match(production.env.TAURI_SIGNING_PRIVATE_KEY, /secrets\.TAURI_SIGNING_PRIVATE_KEY/);
+});
+
+test('Client builds and checks desktop frontend without packaging native installers', () => {
+  const client = readWorkflow('client.yaml');
+  assert.ok(client.on.pull_request.paths.includes('apps/desktop/**'));
+  const commands = client.jobs.client.steps.map((step) => step.run ?? '').join('\n');
+  assert.match(commands, /pnpm -r build/);
+  assert.match(commands, /desktopBuild\.mjs build/);
+  assert.match(commands, /pnpm build:utools/);
+  assert.match(commands, /test -s apps\/client\/dist-desktop\/index\.html/);
+  assert.doesNotMatch(commands, /tauri build|package:mac/);
 });
 
 test('CI workflows avoid feature-branch push double runs and enforce paths, concurrency, and read permissions', () => {
