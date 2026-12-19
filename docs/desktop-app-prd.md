@@ -116,8 +116,9 @@ datamorph/
 │       └── secrets.rs            # 无签名友好的凭据安全存储（Win DPAPI / macOS&Linux 0600 加密）
 └── .github/workflows/
     ├── release.yaml              # 现有主发布流：新增 desktop 并行 job
-    ├── desktop.yaml              # 5 目标构建矩阵 + 原子聚合 latest.json 上传 GitHub Release
-    └── desktop-ci.yaml           # PR 涉及桌面改动时的干跑编译检查（不发布）
+    ├── desktop.yaml              # 手动或发布：5 目标构建；手动还验证升级与恢复
+    ├── desktop-pr.yaml           # 相关 PR 仅打包 macOS ARM64 和 Windows x64
+    └── desktop-target.yaml       # 共用的单目标打包与验签
 ```
 
 ---
@@ -193,7 +194,10 @@ datamorph/
 
 ```mermaid
 flowchart LR
-    PR["PR 或手动构建"] --> Build["desktop.yaml · 五目标矩阵"]
+    PR["相关 PR"] --> Samples["desktop-pr.yaml · macOS ARM64 / Windows x64"]
+    Samples --> Assets
+    Manual["手动构建"] --> Build["desktop.yaml · 五目标矩阵"]
+    Manual --> Smoke["三平台升级和恢复验证"]
     Main["Push to main"] --> Plan["semantic-release · 计算版本和源码 SHA"]
     Plan -- "有新版本" --> Build
     Build --> Assets["Actions Artifacts"]
@@ -215,10 +219,10 @@ macOS 复用 `pnpm package:mac` 生成 DMG，并挂载检查应用。Windows 通
 
 ### 5.3 版本、触发与校验
 
-- [Desktop packages](../.github/workflows/desktop.yaml) 供 PR、手动运行和正式发布共用。PR 每次相关提交触发构建，同一 PR 的新运行取消旧运行。PR 与手动运行产物从 Actions 下载。
+- [Desktop PR](../.github/workflows/desktop-pr.yaml) 对相关改动只构建 macOS ARM64 和 Windows x64。同一 PR 的新运行取消旧运行。[Desktop packages](../.github/workflows/desktop.yaml) 负责手动运行和正式发布的五目标构建，两类流程复用[同一套打包步骤](../.github/workflows/desktop-target.yaml)。PR 与手动运行产物可从 Actions 下载。
 - 正式发布把选定的 `APP_VERSION` 和 `APP_COMMIT_SHA` 传给前端，并在 runner 工作区注入 Tauri 安装包版本。[Release 工作流](../.github/workflows/release.yaml) 汇集七个安装文件、两份 macOS 更新归档和五份更新签名。发布任务核对源码、版本、产物摘要和签名，生成一份 `latest.json`，并将它和全部发布文件列入 `SHA256SUMS`。
 - 工作流在打 tag 前记录草稿与源码 SHA。远端尚无 tag 的自动化草稿可更新为新提交及其发布说明。上传中断后重跑会按 tag 恢复草稿，只补传缺失或摘要不匹配的文件。GitHub 返回的资产摘要全部匹配后才公开发行版。构建使用的源码 SHA 也传给 Docker。
-- [工作流回归测试](../.github/tests/release-workflows.test.mjs) 校验五目标接线、产物完整性和版本或提交发生变化时的发布保护。PR 使用独立的临时密钥和应用标识，另行构建两版测试应用，验证安装重启与工作区恢复。
+- [工作流回归测试](../.github/tests/release-workflows.test.mjs) 校验五目标接线、产物完整性和版本或提交发生变化时的发布保护。PR 使用临时测试签名。只有手动运行完整桌面检查时，才额外在三个原生目标上用两个隔离版本验证升级、安装重启与工作区恢复。
 
 ### 5.4 无代码签名账号下的完整策略与自动更新闭环
 

@@ -77,10 +77,10 @@ test('desktop matrix stages all seven installers, both macOS archives and five u
     sha: '${{ needs.plan.outputs.sha }}',
   });
   assert.equal(desktop.permissions.contents, 'read');
-  assert.deepEqual(desktop.on.pull_request.branches, ['main']);
+  assert.equal(desktop.on.pull_request, undefined);
   assert.ok(desktop.on.workflow_call);
   assert.ok('workflow_dispatch' in desktop.on);
-  assert.equal(desktop.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
+  assert.equal(desktop.concurrency['cancel-in-progress'], false);
 });
 
 test('signed assets bind the exact version, target, digest and source before publication', () => {
