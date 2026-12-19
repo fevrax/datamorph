@@ -5,7 +5,6 @@ import { readAppBuildInfo } from "./config/appBuildInfo";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import tsconfigPaths from "vite-tsconfig-paths";
-import monacoEditorPlugin from "vite-plugin-monaco-editor-esm";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { VitePWA } from "vite-plugin-pwa";
 
@@ -111,15 +110,6 @@ const configForTarget = ({ command }: ConfigEnv, target: string) => ({
     tailwindcss(),
     react(),
     tsconfigPaths(),
-    monacoEditorPlugin({
-      languageWorkers: [
-        "editorWorkerService",
-        "json",
-        "typescript",
-        "css",
-        "html",
-      ],
-    }),
     nodePolyfills(),
     VitePWA({
       disable: target !== "web",

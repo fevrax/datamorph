@@ -1,3 +1,4 @@
+import { monacoInputOptions } from "@/components/monacoEditor/monacoInputOptions";
 import { saveFile } from "@/platform";
 import { errorDetails, errorText, type ErrorDetails } from "@/i18n/diagnostics";
 import { t } from "@/i18n";
@@ -464,6 +465,7 @@ export default function MonacoDataEditor({
       const model = getDocumentModel(modelKey, value, currentLanguage);
       modelText.current = model.getValue();
       ed = monaco.editor.create(host.current, {
+        ...monacoInputOptions,
         model,
         theme,
         automaticLayout: true,

@@ -133,7 +133,7 @@ datamorph/
 | 3 | [indexPage.tsx](../src/pages/indexPage.tsx#L103-L112)、[tableExport.ts](../src/utils/tableExport.ts#L304)、[MonacoDataEditor.tsx](../src/components/monacoEditor/MonacoDataEditor.tsx#L396) | 导出/下载均依赖 `URL.createObjectURL` + `<a download>`，在 WKWebView/WebKitGTK 下常无响应 | 统一走 `platform.saveFile(...)`（支持文本与 `Uint8Array` 如 XLSX），桌面端唤起原生 Save Dialog 落盘 |
 | 4 | [decoderEngine.ts](../src/components/monacoEditor/decorations/decoderEngine.ts#L251)、[ImagePreview.tsx](../src/components/workspace/ImagePreview.tsx#L55) | 直接调用 `window.open`，绕过了 [env.ts](../src/utils/env.ts#L21-L33) 的 `openExternal` | 全局收口至 `platform.openExternal(url)`，桌面端调用 `tauri-plugin-opener`，同时在 Rust 侧拦截新窗口导航 |
 | 5 | [clipboard.ts](../src/utils/clipboard.ts#L13-L30) | 仅适配 `window.utools`，非 HTTPS 自定义协议下 `navigator.clipboard.readText()` 易受限 | 扩展至 `platform.clipboard`，桌面端走 `tauri-plugin-clipboard-manager` |
-| 6 | [decorationInit.ts](../src/components/monacoEditor/decorations/decorationInit.ts#L31-L34) | `@monaco-editor/loader` 默认含 `cdn.jsdelivr.net` 回退配置（另见 Issue #36） | 确保所有编辑器入口强制经 `initMonacoGlobally()` 注入本地 `monaco`，并在 `tauri.conf.json` 配置严格 CSP 禁止外部脚本 |
+| 6 | [decorationInit.ts](../apps/client/src/components/monacoEditor/decorations/decorationInit.ts) | 历史 CDN 选项用于加载 Monaco 中文包，之后已停用；编码转换页曾通过 React 包装层保留默认 CDN 回退（Issue #36） | 已移除 AMD loader 和旧设置，所有编辑器统一使用打包的 Monaco ESM 和本地 worker。Datamorph 自身的界面语言设置不受影响 |
 | 7 | [PWAUpdateManager.tsx](../src/components/pwa/PWAUpdateManager.tsx#L15-L16) | `flushTabStore()` + `flushSettingsStore()` 仅在 PWA 更新前触发，窗口关闭时存在防抖未落盘风险 | 抽离公共 `flushAllStores()`；桌面端在 `onCloseRequested` 和更新重启前强制调用（1500ms 超时兜底） |
 
 ---

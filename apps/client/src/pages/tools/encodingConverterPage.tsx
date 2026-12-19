@@ -11,7 +11,7 @@ import { createToolStateHook } from "@/components/workspace/ToolContext";
 import type { editor } from "monaco-editor";
 
 import { useEffect, useRef, useState } from "react";
-import Editor, { type OnMount } from "@monaco-editor/react";
+import LocalTextEditor from "@/components/monacoEditor/LocalTextEditor";
 import {
   Button,
   Card,
@@ -253,7 +253,7 @@ interface EditorPanelProps {
   onPaste?: () => void;
   onClear?: () => void;
   onCopy?: () => void;
-  onMount?: OnMount;
+  onEditorChange: (instance: editor.IStandaloneCodeEditor | null) => void;
 }
 
 function EditorPanel({
@@ -266,7 +266,7 @@ function EditorPanel({
   onPaste,
   onClear,
   onCopy,
-  onMount,
+  onEditorChange,
 }: EditorPanelProps) {
   useLocale();
   const { resolvedTheme } = useTheme();
@@ -339,35 +339,12 @@ function EditorPanel({
         )}
 
         <div className="min-h-0 flex-1">
-          <Editor
-            height="100%"
-            language="plaintext"
-            options={{
-              automaticLayout: true,
-              bracketPairColorization: { enabled: false },
-              contextmenu: true,
-              cursorBlinking: "smooth",
-              folding: false,
-              fontSize: 14,
-              formatOnPaste: false,
-              lineNumbers: "on",
-              links: false,
-              minimap: { enabled: false },
-              padding: { top: 12, bottom: 12 },
-              quickSuggestions: false,
-              readOnly: false,
-              renderLineHighlight: "line",
-              renderValidationDecorations: "off",
-              scrollBeyondLastLine: false,
-              suggestOnTriggerCharacters: false,
-              tabSize: 2,
-              wordBasedSuggestions: "off",
-              wordWrap: "on",
-            }}
+          <LocalTextEditor
+            ariaLabel={title}
             theme={resolvedTheme === "dark" ? "vs-dark" : "vs-light"}
             value={value}
-            onChange={(nextValue) => onChange(nextValue ?? "")}
-            onMount={onMount}
+            onChange={onChange}
+            onEditorChange={onEditorChange}
           />
         </div>
 
@@ -409,8 +386,8 @@ export default function EncodingConverterPage() {
   const [errorSide, setErrorSide] = useState<EditSide | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [request, setRequest] = useState<ConversionRequest | null>(null);
-  const plainTextRef = useRef("");
-  const encodedTextRef = useRef("");
+  const plainTextRef = useRef(plainText);
+  const encodedTextRef = useRef(encodedText);
   const latestRequestIdRef = useRef(0);
   const plainEditorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const encodedEditorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
@@ -696,9 +673,9 @@ export default function EncodingConverterPage() {
               onChange={handlePlainTextChange}
               onClear={() => handleClear("plain")}
               onCopy={() => clipboard.copy(plainText, t("原始文本已复制"))}
-              onMount={(instance) => {
+              onEditorChange={(instance) => {
                 plainEditorRef.current = instance;
-                instance.focus();
+                instance?.focus();
               }}
               onPaste={() => handlePaste("plain")}
             />
@@ -713,7 +690,7 @@ export default function EncodingConverterPage() {
               onChange={handleEncodedTextChange}
               onClear={() => handleClear("encoded")}
               onCopy={() => clipboard.copy(encodedText, t("编码内容已复制"))}
-              onMount={(instance) => {
+              onEditorChange={(instance) => {
                 encodedEditorRef.current = instance;
               }}
               onPaste={() => handlePaste("encoded")}

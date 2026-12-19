@@ -1,3 +1,4 @@
+import { monacoInputOptions } from "@/components/monacoEditor/monacoInputOptions";
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
 import { useEffect, useRef, useState } from "react";
@@ -65,6 +66,7 @@ export default function HistoryDiffPreview({
         if (disposed || !host.current) return;
         const values = latest.current;
         const instance = monaco.editor.createDiffEditor(host.current, {
+          ...monacoInputOptions,
           automaticLayout: true,
           theme: values.theme,
           readOnly: true,

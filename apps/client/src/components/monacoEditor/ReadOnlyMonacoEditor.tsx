@@ -1,3 +1,4 @@
+import { monacoInputOptions } from "@/components/monacoEditor/monacoInputOptions";
 import { useEffect, useRef } from "react";
 import * as monaco from "monaco-editor";
 import { getMonacoTheme } from "./editorTheme";
@@ -44,6 +45,7 @@ export default function ReadOnlyMonacoEditor({
         latest.current.language,
       );
       editor.current = monaco.editor.create(host.current, {
+        ...monacoInputOptions,
         model: model.current,
         theme: latest.current.theme,
         ariaLabel,
