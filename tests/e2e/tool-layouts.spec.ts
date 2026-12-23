@@ -160,6 +160,24 @@ test("output language selection still generates types and repair requires an exp
   ).toBeDisabled();
 });
 
+test("AI repair diff field sorting still targets the selected side", async ({
+  page,
+}) => {
+  await openTool(page, "jsonAIRepair");
+  const original = '{"z":2,"a":1}';
+  await setEditor(page, ".monaco-diff-editor .editor.original", original);
+  await page.getByRole("button", { name: "自动修复", exact: true }).click();
+  await expect
+    .poll(async () => (await toolState(page)).fixedValue)
+    .toContain('"z"');
+  await page.getByText("字段排序", { exact: true }).hover();
+  await page.getByText("右边字段升序", { exact: true }).click();
+  await expect
+    .poll(async () => (await toolState(page)).fixedValue?.replace(/\s/g, ""))
+    .toBe('{"a":1,"z":2}');
+  expect((await toolState(page)).originalValue).toBe(original);
+});
+
 test("query console keeps results in place on narrow screens and handles invalid queries", async ({
   page,
 }) => {

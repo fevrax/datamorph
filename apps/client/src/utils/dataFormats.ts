@@ -228,6 +228,10 @@ export function formatFromFilename(filename?: string): DataFormat | undefined {
 export function supportsJsonOperations(language: string): boolean {
   return DATA_FORMATS.some((f) => f.id === language && f.jsonOperations);
 }
+// The sort worker uses strict, lossless JSON parsing.
+export function supportsFieldSort(language: string): boolean {
+  return language === "json";
+}
 export const MONACO_FORMAT_LANGUAGES = [
   "html",
   "css",

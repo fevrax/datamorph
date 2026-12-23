@@ -21,6 +21,7 @@ import { useDataLanguage } from "@/hooks/useDataLanguage";
 import { useEditorIndentation } from "@/hooks/useEditorIndentation";
 import {
   supportsJsonOperations,
+  supportsFieldSort,
   supportsFormatting,
   type LanguageMode,
 } from "@/utils/dataFormats";
@@ -274,7 +275,7 @@ export default function MonacoDiffEditor({
     if (
       targets.some(
         (ed) =>
-          !(action === "format" ? supportsFormatting : supportsJsonOperations)(
+          !(action === "format" ? supportsFormatting : supportsFieldSort)(
             ed.getModel()?.getLanguageId() || "",
           ),
       )
