@@ -135,3 +135,25 @@ test("默认升序且保留标量值", () => {
     assert.equal(sortJson(value), stringifyJson(value, 4));
   }
 });
+
+for (const [order, expected] of [
+  [
+    "asc",
+    '{"10":10,"2":2,"a":[3,1,{"10":10,"2":900719925474099312345,"a":1}]}',
+  ],
+  [
+    "desc",
+    '{"a":[3,1,{"a":1,"2":900719925474099312345,"10":10}],"2":2,"10":10}',
+  ],
+] as const) {
+  test(
+    order + " numeric-string keys retain textual order at every depth",
+    () => {
+      const input = parseJson(
+        '{"2":2,"10":10,"a":[3,1,{"2":900719925474099312345,"a":1,"10":10}]}',
+      );
+      assert.equal(sortJson(input, order, 0), expected);
+      assert.deepEqual(parseJson(expected), input);
+    },
+  );
+}

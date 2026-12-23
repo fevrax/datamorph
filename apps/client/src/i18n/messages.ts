@@ -483,6 +483,8 @@ export const messages = {
   清空左边: "Clear left side",
   清空右边: "Clear right side",
   字段排序: "Sort keys",
+  双栏字段升序: "Sort both sides ascending",
+  双栏字段降序: "Sort both sides descending",
   对JSON字段进行排序: "Sort JSON keys",
   左边字段升序: "Sort left keys ascending",
   左边字段降序: "Sort left keys descending",

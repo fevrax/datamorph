@@ -98,10 +98,7 @@ export function executeJsonTask(input: JsonTaskInput): TaskResult {
   }
   if (action === "sort")
     return {
-      content: stringifyJson(
-        parseJson(sortJson(parseJson(content), input.direction || "asc")),
-        space,
-      ),
+      content: sortJson(parseJson(content), input.direction || "asc", space),
     };
   const value =
     language === "json5"

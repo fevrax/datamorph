@@ -292,7 +292,11 @@ export function isArrayOrObject(value: unknown): boolean {
 }
 
 // 递归地按键名排序对象
-export function sortJson(data: any, order: "asc" | "desc" = "asc"): string {
+export function sortJson(
+  data: any,
+  order: "asc" | "desc" = "asc",
+  space: number | string = 4,
+): string {
   function sortValue(value: any): any {
     if (Array.isArray(value)) {
       // 字段排序不改变数组顺序，只递归处理数组中的对象键。
@@ -321,12 +325,14 @@ export function sortJson(data: any, order: "asc" | "desc" = "asc"): string {
       sortedObj[key] = sortValue(obj[key]);
     });
 
-    return sortedObj;
+    // Object.keys normally enumerates integer-index keys numerically. Supply
+    // the ordered key sequence directly to lossless-json's serializer.
+    return new Proxy(sortedObj, { ownKeys: () => sortedKeys });
   }
 
   const sortedResult = sortValue(data);
 
-  return stringifyJson(sortedResult, 4);
+  return stringifyJson(sortedResult, space);
 }
 
 /**

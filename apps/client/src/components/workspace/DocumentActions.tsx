@@ -1,23 +1,32 @@
 import { t } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { MoreHorizontal, type LucideIcon } from "lucide-react";
+import { ChevronDown, MoreHorizontal, type LucideIcon } from "lucide-react";
 import {
   Button,
   Dropdown,
   DropdownTrigger,
   DropdownMenu,
   DropdownItem,
+  DropdownSubmenu,
 } from "@/components/ui";
 
-export interface DocumentAction {
+interface ActionPresentation {
   key: string;
   label: string;
   icon: LucideIcon;
-  onPress: () => void;
   disabled?: boolean;
   destructive?: boolean;
 }
+
+export type DocumentAction = ActionPresentation &
+  (
+    | { onPress: () => void; items?: never }
+    | {
+        items: (ActionPresentation & { onPress: () => void })[];
+        onPress?: never;
+      }
+  );
 
 export function DocumentActions({
   actions,
@@ -71,7 +80,7 @@ export function DocumentActions({
     return () => observer.disconnect();
   }, [layoutKey]);
 
-  const renderAction = (action: DocumentAction, measuring = false) => (
+  const renderButton = (action: DocumentAction, measuring = false) => (
     <Button
       key={action.key}
       size="sm"
@@ -83,8 +92,31 @@ export function DocumentActions({
     >
       <action.icon />
       {action.label}
+      {action.items && <ChevronDown />}
     </Button>
   );
+  const renderItem = (action: ActionPresentation & { onPress: () => void }) => (
+    <DropdownItem
+      key={action.key}
+      startContent={<action.icon className="size-4" />}
+      className={action.destructive ? "text-destructive" : undefined}
+      isDisabled={action.disabled}
+      onPress={action.onPress}
+    >
+      {action.label}
+    </DropdownItem>
+  );
+  const renderAction = (action: DocumentAction) =>
+    action.items ? (
+      <Dropdown key={action.key}>
+        <DropdownTrigger>{renderButton(action)}</DropdownTrigger>
+        <DropdownMenu aria-label={action.label}>
+          {action.items.map(renderItem)}
+        </DropdownMenu>
+      </Dropdown>
+    ) : (
+      renderButton(action)
+    );
   const hiddenActions = actions.slice(visibleCount);
   return (
     <div
@@ -110,19 +142,20 @@ export function DocumentActions({
               </Button>
             </DropdownTrigger>
             <DropdownMenu aria-label={t("更多文档操作")}>
-              {hiddenActions.map((action) => (
-                <DropdownItem
-                  key={action.key}
-                  startContent={<action.icon className="size-4" />}
-                  className={
-                    action.destructive ? "text-destructive" : undefined
-                  }
-                  isDisabled={action.disabled}
-                  onPress={action.onPress}
-                >
-                  {action.label}
-                </DropdownItem>
-              ))}
+              {hiddenActions.map((action) =>
+                action.items ? (
+                  <DropdownSubmenu
+                    key={action.key}
+                    label={action.label}
+                    startContent={<action.icon className="size-4" />}
+                    isDisabled={action.disabled}
+                  >
+                    {action.items.map(renderItem)}
+                  </DropdownSubmenu>
+                ) : (
+                  renderItem(action)
+                ),
+              )}
             </DropdownMenu>
           </Dropdown>
         )}
@@ -133,7 +166,7 @@ export function DocumentActions({
           inert
         >
           <div ref={measurements} className="flex w-max items-center gap-1">
-            {actions.map((action) => renderAction(action, true))}
+            {actions.map((action) => renderButton(action, true))}
             <Button size="sm" variant="ghost" isIconOnly tabIndex={-1}>
               <MoreHorizontal />
             </Button>

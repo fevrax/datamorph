@@ -70,6 +70,7 @@ import MonacoDataEditor, {
 import MonacoDiffEditor, {
   type MonacoDiffEditorRef,
 } from "@/components/monacoEditor/MonacoDiffEditor";
+import { MonacoDiffEditorEditorType as Side } from "@/components/monacoEditor/monacoEntity";
 import LanguageSelector from "@/components/monacoEditor/LanguageSelector";
 import {
   useTabStore,
@@ -92,6 +93,7 @@ import {
   DATA_FORMATS,
   documentDownloadName,
   supportsJsonOperations,
+  supportsFieldSort,
   supportsFormatting,
 } from "@/utils/dataFormats";
 const TreeEditor = lazy(
@@ -236,6 +238,10 @@ function DocumentWorkspace({
   const editor = useRef<MonacoDataEditorRef>(null);
   const diff = useRef<MonacoDiffEditorRef>(null);
   const table = useRef<JsonTableViewRef>(null);
+  const [diffLanguages, setDiffLanguages] = useState({ left: "", right: "" });
+  useEffect(() => {
+    if (tab.view !== "diff") setDiffLanguages({ left: "", right: "" });
+  }, [tab.view]);
   const [history, setHistory] = useState(false);
   const [settingsTarget, setSettingsTarget] = useState<HTMLSpanElement | null>(
     null,
@@ -260,6 +266,37 @@ function DocumentWorkspace({
   const view = tab.view;
   const jsonSupported = supportsJsonOperations(tab.editorSettings.language);
   const formatSupported = supportsFormatting(tab.editorSettings.language);
+  const leftSortSupported = supportsFieldSort(diffLanguages.left);
+  const rightSortSupported = supportsFieldSort(diffLanguages.right);
+  const diffSortItems = (
+    [
+      [
+        Side.all,
+        "asc",
+        t("双栏字段升序"),
+        ArrowDownAZ,
+        leftSortSupported && rightSortSupported,
+      ],
+      [
+        Side.all,
+        "desc",
+        t("双栏字段降序"),
+        ArrowUpAZ,
+        leftSortSupported && rightSortSupported,
+      ],
+      [Side.left, "asc", t("左边字段升序"), ArrowDownAZ, leftSortSupported],
+      [Side.left, "desc", t("左边字段降序"), ArrowUpAZ, leftSortSupported],
+      [Side.right, "asc", t("右边字段升序"), ArrowDownAZ, rightSortSupported],
+      [Side.right, "desc", t("右边字段降序"), ArrowUpAZ, rightSortSupported],
+    ] as const
+  )
+    .filter(([, , , , supported]) => supported)
+    .map(([side, direction, label, icon]) => ({
+      key: side + "-" + direction,
+      label,
+      icon,
+      onPress: () => diff.current?.fieldSort(side, direction),
+    }));
   const treeContent = useMemo(() => ({ text: tab.content }), [tab.content]);
   const fileBytes = tab.byteLength;
   const persistence = useSettingsStore((s) => s.persistentDataEnabled);
@@ -450,7 +487,7 @@ function DocumentWorkspace({
                   },
                 ]
               : []),
-            ...(view !== "columns"
+            ...(view !== "columns" && view !== "diff"
               ? [
                   {
                     key: "clear",
@@ -465,7 +502,7 @@ function DocumentWorkspace({
                   },
                 ]
               : []),
-            ...(jsonSupported && view !== "columns"
+            ...(jsonSupported && view !== "columns" && view !== "diff"
               ? (
                   [
                     [t("压缩"), "compress", Minimize2],
@@ -488,6 +525,16 @@ function DocumentWorkspace({
                       ),
                   }),
                 )
+              : []),
+            ...(view === "diff" && diffSortItems.length
+              ? [
+                  {
+                    key: "diff-sort",
+                    label: t("字段排序"),
+                    icon: ArrowDownAZ,
+                    items: diffSortItems,
+                  },
+                ]
               : []),
             ...(onShare && view !== "diff"
               ? [
@@ -623,6 +670,7 @@ function DocumentWorkspace({
               languageMode={tab.editorSettings.languageMode}
               filename={tab.editorSettings.filename}
               theme={theme}
+              onLanguagesChange={setDiffLanguages}
               onUpdateOriginalValue={update}
               onUpdateModifiedValue={(text) =>
                 store.setTabModifiedValue(tab.key, text)

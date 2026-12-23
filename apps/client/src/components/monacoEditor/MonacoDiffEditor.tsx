@@ -21,6 +21,7 @@ import { useDataLanguage } from "@/hooks/useDataLanguage";
 import { useEditorIndentation } from "@/hooks/useEditorIndentation";
 import {
   supportsJsonOperations,
+  supportsFieldSort,
   supportsFormatting,
   type LanguageMode,
 } from "@/utils/dataFormats";
@@ -164,6 +165,7 @@ export default function MonacoDiffEditor({
     [promptOpen, setPromptOpen] = useState(false),
     [prompt, setPrompt] = useState(""),
     [assistant, setAssistant] = useState(false);
+  const pendingTasks = useRef(new Map<string, symbol>());
   const showBusy = useDelayedVisibility(busy);
   const [snapshot, setSnapshot] = useState("");
   const [candidate, setCandidate] = useState<string | null>(null);
@@ -274,17 +276,20 @@ export default function MonacoDiffEditor({
     if (
       targets.some(
         (ed) =>
-          !(action === "format" ? supportsFormatting : supportsJsonOperations)(
+          !(action === "format" ? supportsFormatting : supportsFieldSort)(
             ed.getModel()?.getLanguageId() || "",
           ),
       )
     )
       return false;
     setBusy(true);
-    void Promise.all(
-      targets.map(async (ed) => {
-        const model = ed.getModel();
-        if (!model) return;
+    for (const ed of targets) {
+      const model = ed.getModel();
+      if (!model) continue;
+      const scope = key + ":" + ed.getId();
+      const task = Symbol(scope);
+      pendingTasks.current.set(scope, task);
+      void (async () => {
         const language = model.getLanguageId();
         const options = indentation.resolve(model);
         if (action === "format" && !supportsJsonOperations(language)) {
@@ -292,15 +297,16 @@ export default function MonacoDiffEditor({
           return;
         }
         const version = model.getVersionId();
-        const result = await runJsonTask(key + ":" + ed.getId(), {
+        const result = await runJsonTask(scope, {
           action,
           content: model.getValue(),
-          language: model.getLanguageId(),
+          language,
           indent: options.tabSize,
           insertSpaces: options.insertSpaces,
           direction,
         });
-        if (model.isDisposed()) return;
+        if (pendingTasks.current.get(scope) !== task || model.isDisposed())
+          return;
         if (
           model.getVersionId() !== version ||
           model.getLanguageId() !== language
@@ -310,13 +316,20 @@ export default function MonacoDiffEditor({
         }
         if (result.content !== undefined)
           createEditorAdapter(key, ed).apply(result.content);
-      }),
-    )
-      .catch((error) => {
-        if (error.name !== "AbortError")
-          toast.error(t("处理失败"), errorText(error));
-      })
-      .finally(() => setBusy(false));
+      })()
+        .catch((error) => {
+          if (
+            pendingTasks.current.get(scope) === task &&
+            error.name !== "AbortError"
+          )
+            toast.error(t("处理失败"), errorText(error));
+        })
+        .finally(() => {
+          if (pendingTasks.current.get(scope) !== task) return;
+          pendingTasks.current.delete(scope);
+          setBusy(pendingTasks.current.size > 0);
+        });
+    }
     return true;
   }
   useImperativeHandle(ref, () => ({
@@ -421,11 +434,14 @@ export default function MonacoDiffEditor({
         ].entries()) {
           saveEditorView(index ? key + "::diff" : key, ed);
           clearEditorDecoders(ed);
-          cancelJsonTask(key + ":" + ed.getId());
+          const scope = key + ":" + ed.getId();
+          pendingTasks.current.delete(scope);
+          cancelJsonTask(scope);
         }
         instance.dispose();
       }
       diff.current = null;
+      setBusy(false);
     };
   }, [key]);
   useEffect(() => {

@@ -288,7 +288,7 @@ test("diff sides auto-detect independently without overwriting the document lang
   expect((await settings(page)).language).toBe("yaml");
   await expect(
     page.getByRole("button", { name: "格式化", exact: true }),
-  ).toBeEnabled();
+  ).toHaveCount(0);
   await choose(page, "TOML");
   await expect.poll(async () => (await settings(page)).language).toBe("toml");
   await expect
@@ -434,8 +434,13 @@ test("diff formats CSS and SQL independently while JSON sorting remains hidden",
       }),
     )
     .toEqual(["css", "sql"]);
-  await page.getByRole("button", { name: "格式化", exact: true }).click();
-  await page.getByText("格式化全部", { exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "格式化", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "选择缩进", exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "2 空格", exact: true })
+    .click();
   await expect.poll(() => content(page)).toContain("\n");
   await expect
     .poll(async () =>
@@ -638,15 +643,9 @@ test("mixed diff menus only offer operations for supported sides", async ({
     state.setView(state.activeTabKey, "diff");
   }, samples.toml);
   await expect(page.locator(".monaco-diff-editor")).toBeVisible();
-  await page.getByRole("button", { name: "格式化", exact: true }).click();
   await expect(
-    page.getByRole("menuitem", { name: "格式化全部", exact: true }),
+    page.getByRole("button", { name: "格式化", exact: true }),
   ).toHaveCount(0);
-  await expect(
-    page.getByRole("menuitem", { name: "格式化右边", exact: true }),
-  ).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "格式化左边", exact: true }).click();
-  await expect.poll(() => content(page)).not.toBe(original);
   await page.getByRole("button", { name: "字段排序", exact: true }).click();
   await expect(
     page.getByRole("menuitem", { name: "右边字段升序", exact: true }),
@@ -673,18 +672,29 @@ test("mixed diff menus only offer operations for supported sides", async ({
     const { useTabStore } = await import(path);
     const state = useTabStore.getState();
     state.setTabModifiedValue(state.activeTabKey, modified);
-  }, samples.json);
+  }, original);
   await expect.poll(async () => (await settings(page)).language).toBe("xml");
-  await page.getByRole("button", { name: "格式化", exact: true }).click();
+  await page.getByRole("button", { name: "字段排序", exact: true }).click();
   await expect(
-    page.getByRole("menuitem", { name: "格式化全部", exact: true }),
+    page.getByRole("menuitem", { name: "双栏字段升序", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("menuitem", { name: "格式化左边", exact: true }),
+    page.getByRole("menuitem", { name: "左边字段升序", exact: true }),
   ).toHaveCount(0);
-  await expect(
-    page.getByRole("menuitem", { name: "格式化右边", exact: true }),
-  ).toBeEnabled();
-  await page.getByRole("menuitem", { name: "格式化右边", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "右边字段升序", exact: true })
+    .click();
+  await expect
+    .poll(async () =>
+      page.evaluate(async () => {
+        const path = "/src/store/useTabStore.ts";
+        const { useTabStore } = await import(path);
+        return useTabStore
+          .getState()
+          .activeTab()
+          .diffModifiedValue?.replace(/\s/g, "");
+      }),
+    )
+    .toBe('{"a":2,"z":1}');
   expect(await content(page)).toBe(samples.xml);
 });

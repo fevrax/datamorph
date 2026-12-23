@@ -19,7 +19,13 @@ import {
   Tabs as TabsPrimitive,
   Slider as SliderPrimitive,
 } from "radix-ui";
-import { Check, ChevronDown, LoaderCircle, X } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  LoaderCircle,
+  X,
+} from "lucide-react";
 import { cva } from "class-variance-authority";
 import { isImeComposing } from "@/utils/ime";
 import { cn } from "./utils";
@@ -746,6 +752,39 @@ export function DropdownMenu({
         {children}
       </Menu.Content>
     </Menu.Portal>
+  );
+}
+export function DropdownSubmenu({
+  label,
+  children,
+  startContent,
+  isDisabled,
+}: {
+  label: string;
+  children: React.ReactNode;
+  startContent?: React.ReactNode;
+  isDisabled?: boolean;
+}) {
+  return (
+    <Menu.Sub>
+      <Menu.SubTrigger
+        disabled={isDisabled}
+        className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none focus:bg-accent data-[state=open]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-40"
+      >
+        {startContent}
+        {label}
+        <ChevronRight className="ml-auto size-4" />
+      </Menu.SubTrigger>
+      <Menu.Portal>
+        <Menu.SubContent
+          aria-label={label}
+          sideOffset={5}
+          className="z-[120] min-w-40 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+        >
+          {children}
+        </Menu.SubContent>
+      </Menu.Portal>
+    </Menu.Sub>
   );
 }
 export function DropdownItem({
