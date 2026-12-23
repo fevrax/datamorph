@@ -1,3 +1,10 @@
+## [2.21.2](https://github.com/fevrax/datamorph/compare/v2.21.1...v2.21.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* DIFF 双栏字段排序与操作按钮适配 ([#78](https://github.com/fevrax/datamorph/issues/78)) ([face2c2](https://github.com/fevrax/datamorph/commit/face2c2cad6380c43ad0f791105638f144f9f3bb))
+
 ## [2.21.1](https://github.com/fevrax/datamorph/compare/v2.21.0...v2.21.1) (2026-12-19)
 
 
