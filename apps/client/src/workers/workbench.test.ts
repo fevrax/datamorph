@@ -20,6 +20,26 @@ test("format/compress/sort/repair preserve exact integer tokens", () => {
     assert.ok(result.content?.includes(precise));
   }
 });
+test("sort worker preserves numeric-string key order with spaces and tabs", () => {
+  const content =
+    '{"2":2,"10":10,"a":[3,1,{"2":900719925474099312345,"10":10}]}';
+  for (const [direction, expected] of [
+    ["asc", '{"10":10,"2":2,"a":[3,1,{"10":10,"2":900719925474099312345}]}'],
+    ["desc", '{"a":[3,1,{"2":900719925474099312345,"10":10}],"2":2,"10":10}'],
+  ] as const) {
+    for (const insertSpaces of [true, false]) {
+      const sorted = executeJsonTask({
+        action: "sort",
+        content,
+        direction,
+        indent: 2,
+        insertSpaces,
+      }).content!;
+      assert.match(sorted, insertSpaces ? /\n {2}"/ : /\n\t"/);
+      assert.equal(sorted.replace(/\s/g, ""), expected);
+    }
+  }
+});
 test("JSON5 formatting never coerces large numbers", () => {
   assert.match(
     executeJsonTask({
